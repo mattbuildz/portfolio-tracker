@@ -6,7 +6,8 @@ disk, no network, no globals. Give it a list of transactions, get back what is
 held and at what average cost.
 
 The one rule worth stating out loud, because every broker follows it and it
-still surprises people: **a sale does not move the average price.** What you
+still surprises people: **a sale does not move the average price** (unless the
+sale names the lot it closed, see `basis` below). What you
 paid for the shares that stay is not changed by what you got for the ones that
 left. Selling lowers the count and the total cost in the same proportion, so
 the quotient — the average — comes out unchanged. The difference between the
@@ -70,10 +71,14 @@ def replay(transactions: list[dict]):
             # not here — a fold that raises would take the whole app down.
             qty = min(qty, book["shares"])
             avg = book["cost"] / book["shares"] if book["shares"] > DUST else 0.0
-            gain = qty * (price - avg) - fee
+            # A broker that closes one named lot (XTB) takes that lot's cost out,
+            # and the average of what stays moves; a sale typed by hand names no
+            # lot (no `basis`), so it comes out at the average, which stays put.
+            basis = float(tx["basis"]) if tx.get("basis") else avg
+            gain = qty * (price - basis) - fee
             book["realised"] += gain
             book["shares"] -= qty
-            book["cost"] = avg * book["shares"]     # average survives untouched
+            book["cost"] = book["cost"] - qty * basis if book["shares"] > DUST else 0.0
             book["fees"] += fee
 
         elif kind == "split":

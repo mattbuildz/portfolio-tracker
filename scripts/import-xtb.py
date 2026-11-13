@@ -107,6 +107,18 @@ def _is_listing(cell: str) -> bool:
     return re.fullmatch(r"[A-Z0-9\-]+\.[A-Z]{1,4}", cell.strip().upper()) is not None
 
 
+def _ident(raw: str | None) -> str:
+    """A position id as plain digits. Closed positions store it as a number, so
+    the sheet reads "1.234567890E9"; matching on that text would never find the
+    same position imported earlier from Open positions as "1234567890".
+    """
+    text = (raw or "").strip()
+    try:
+        return str(int(float(text)))
+    except ValueError:
+        return text
+
+
 def _ticker(raw: str) -> str:
     # "NVDA.US" is XTB's name for the listing; the app keys on the symbol.
     return raw.strip().upper().split(".")[0]
@@ -185,7 +197,7 @@ def extract(book: dict[str, list[dict[str, str]]]) -> tuple[list[dict], dict[str
         transactions.append({
             "date": _date(row.get("J")), "kind": "buy", "ticker": ticker,
             "shares": _num(row.get("F")), "price": _num(row.get("I")),
-            "fee": _num(row.get("Q")), "note": f"XTB #{row.get('B', '').strip()}",
+            "fee": _num(row.get("Q")), "note": f"XTB #{_ident(row.get('B'))}",
         })
 
     # --- sheet two: closed positions ----------------------------------------
@@ -205,7 +217,7 @@ def extract(book: dict[str, list[dict[str, str]]]) -> tuple[list[dict], dict[str
             warnings.append(f"{ticker}: ignored a closed position of type {kind!r}"
                             " — this app only models long holdings")
             continue
-        qty, ident = _num(row.get("E")), row.get("X", "").strip()
+        qty, ident = _num(row.get("E")), _ident(row.get("X"))
         transactions.append({
             "date": _date(row.get("G")), "kind": "buy", "ticker": ticker,
             "shares": qty, "price": _num(row.get("F")),
@@ -215,7 +227,7 @@ def extract(book: dict[str, list[dict[str, str]]]) -> tuple[list[dict], dict[str
             "date": _date(row.get("I")), "kind": "sell", "ticker": ticker,
             "shares": qty, "price": _num(row.get("H")),
             "fee": 0.0, "note": f"XTB #{ident} closed",
-            "broker_realised": _num(row.get("K")),
+            "basis": _num(row.get("F")), "broker_realised": _num(row.get("K")),
         })
 
     income, income_warnings = income_rows(_sheet(book, "E", "Time"))

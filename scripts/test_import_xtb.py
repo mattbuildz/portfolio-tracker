@@ -50,4 +50,24 @@ again, _ = xtb.merge(ledger + income, income)
 assert again == [], "the same income twice must add nothing"
 assert xtb.merge(ledger, income)[0] == income
 
+# Closed positions store the id as a number; it must match the digits Open positions wrote.
+assert xtb._ident("1.234567890E9") == "1234567890" == xtb._ident("1234567890")
+
+# Selling one lot of several: XTB removes that lot's cost, not the average. Two lots
+# (100.00 and 90.00), the cheaper one sold at 84.00 -> loss 6.00, and the average
+# of what is left is the other lot's price.
+book = {"Closed": [
+    {"X": "Position ID"},
+    {"B": "AAA.US", "D": "BUY", "E": "1", "F": "90.00", "G": "46000.5", "H": "84.00", "I": "46100.5",
+     "K": "-6.00", "Q": "0", "X": "9.876543210E9"}]}
+got, *_ = xtb.extract(book)
+sale = next(t for t in got if t["kind"] == "sell")
+assert sale["basis"] == 90.00, sale
+lots = [tx("buy", 1, 100.00, "XTB #1", "2026-02-02", "AAA"), tx("buy", 1, 90.00, "XTB #2", "2026-02-16", "AAA")]
+held, realised = xtb.fold_mod.fold(lots + [sale])
+assert abs(realised + 6.00) < 1e-9 and abs(held["AAA"]["avg_price"] - 100.00) < 1e-9, (held, realised)
+sale.pop("basis")                    # typed by hand: no lot named, so the average applies
+held, realised = xtb.fold_mod.fold(lots + [sale])
+assert abs(held["AAA"]["avg_price"] - 95.00) < 1e-9, held
+
 print("ok")
