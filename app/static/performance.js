@@ -139,7 +139,7 @@ function renderPerformance() {
     { key: "portfolio", label: "Your portfolio", color: "var(--blue)", width: 2.6, values: d.portfolio },
     { key: "S&P 500", label: "S&P 500", color: TEAL },
     { key: "NASDAQ 100", label: "NASDAQ 100", color: RED },
-    { key: "WIG20", label: "WIG20", color: "#FFA800" },
+    { key: "SMH", label: "SMH", color: "#FFA800" },
     { key: "rate", label: "Flat " + PERF_RATE + "% a year", color: "var(--muted)", dash: "5 4", values: rate },
   ].map(l => ({ ...l, values: l.values || d.benchmarks[l.key] })).filter(l => l.values);
 
@@ -155,6 +155,6 @@ function renderPerformance() {
   if (d.parked.length) note.push(`${d.parked.join(", ")} left out: a bond has no price history.`);
   if (d.left_out.length) note.push(`${d.left_out.join(", ")} left out: no price history from the source.`);
   if (d.missing_benchmarks.length) note.push(`${d.missing_benchmarks.join(", ")} unavailable right now.`);
-  note.push("Benchmarks start from the close before your first purchase; WIG20 is converted to dollars at the ECB rate. The portfolio line is the price return, without dividends; it is not the CAGR on the Overview.");
+  note.push("Benchmarks start from the close before your first purchase; The portfolio line is the price return, without dividends; it is not the CAGR on the Overview.");
   $("perf-note").textContent = note.join(" ");
 }

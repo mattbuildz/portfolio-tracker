@@ -408,7 +408,7 @@ and `~/Desktop`). macOS may ask once to allow access to the folder; allow it.
 | `app/store.py` | read and safe write of the transaction file |
 | `app/positions.py` | fold transactions into positions: shares, average price, realised profit |
 | `app/returns.py` | overall profit, total return and CAGR (XIRR) from the ledger and current value |
-| `app/history.py` | daily value, money paid in and return against S&P 500, NASDAQ 100 and WIG20, for the Performance tab (CNBC closes, ECB USD/PLN) |
+| `app/history.py` | daily value, money paid in and return against S&P 500, NASDAQ 100 and SMH, for the Performance tab (CNBC closes) |
 | `app/bonds.py` | savings bonds priced from emission terms; their cost at today's exchange rate |
 | `app/snapshot.py` | the Markdown status export |
 | `app/transcripts.py` | earnings-call transcripts: API key, fetch, local cache |

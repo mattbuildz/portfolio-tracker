@@ -19,9 +19,8 @@ ledger before a split is scaled by the splits that came after it. Bonds have no
 price history and are left out, with any ticker the source does not know.
 
 Benchmarks are measured from the close *before* your first purchase, so the
-first day's move counts, and WIG20 is converted from zloty to dollars with the
-ECB's USD/PLN reference rate — the app is in dollars. Checked against myfund.pl
-on the same ledger, all three match it to a few hundredths of a point.
+first day's move counts. Checked against myfund.pl on the same ledger, the
+indices match it to a few hundredths of a point.
 """
 
 from __future__ import annotations
@@ -37,9 +36,7 @@ import positions
 import prices
 
 CHART_URL = "https://ts-api.cnbc.com/harmony/app/charts/1Y.json?symbol="
-BENCHMARKS = {"S&P 500": ".SPX", "NASDAQ 100": ".NDX", "WIG20": "WIG20"}
-ZLOTY = {"WIG20"}             # benchmarks quoted in zloty, converted to dollars
-ECB_URL = "https://api.frankfurter.dev/v1/%s..%s?base=USD&symbols=PLN"
+BENCHMARKS = {"S&P 500": ".SPX", "NASDAQ 100": ".NDX", "SMH": "SMH"}
 RECENT_URL = "https://ts-api.cnbc.com/harmony/app/charts/5D.json?symbol="
 CACHE_SECONDS = 3600
 
@@ -59,22 +56,6 @@ def _bars(url: str) -> list[dict]:
 
 def _day(stamp: str) -> str:
     return f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}"
-
-
-def fetch_zloty(since: str) -> dict[str, float] | None:
-    """ECB reference rate, zloty per dollar, by day — published after the European afternoon."""
-    hit = _cache.get("USDPLN")
-    if hit and time.time() - hit[0] < CACHE_SECONDS:
-        return hit[1]
-    try:
-        req = urllib.request.Request(ECB_URL % (since, date.today().isoformat()),
-                                     headers={"User-Agent": prices._UA})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            rates = {d: float(v["PLN"]) for d, v in json.load(resp)["rates"].items()}
-    except Exception:
-        return None
-    _cache["USDPLN"] = (time.time(), rates)
-    return rates
 
 
 def fetch_bars(symbol: str, regular_hours: bool = False) -> dict[str, float] | None:
@@ -219,16 +200,9 @@ def build(transactions: list[dict], skip: set[str]) -> dict:
     tickers = sorted({str(t.get("ticker", "")).strip().upper() for t in transactions} - skip)
     symbols = [prices._cnbc_symbol(t) for t in tickers] + list(BENCHMARKS.values())
     with ThreadPoolExecutor(8) as pool:
-        got = dict(zip(symbols, pool.map(fetch_bars, symbols, [True] * len(tickers) + [False] * len(BENCHMARKS))))
+        got = dict(zip(symbols, pool.map(fetch_bars, symbols, [True] * len(tickers) + [not s.startswith(".") for s in BENCHMARKS.values()])))
     bars = {t: got[prices._cnbc_symbol(t)] for t in tickers if got[prices._cnbc_symbol(t)]}
     benches = {n: got[s] for n, s in BENCHMARKS.items() if got[s]}
-    for name in ZLOTY & set(benches):
-        days = sorted(benches[name])
-        rate = fetch_zloty(days[0])
-        if rate:
-            benches[name] = {d: benches[name][d] / r for d, r in zip(days, _on(rate, days)) if r}
-        else:
-            del benches[name]       # a zloty index against dollars, unconverted, would lie
     result = series([t for t in transactions if str(t.get("ticker", "")).strip().upper() not in skip],
                     bars, benches)
     result["parked"] = sorted(skip & {str(t.get("ticker", "")).strip().upper() for t in transactions})
