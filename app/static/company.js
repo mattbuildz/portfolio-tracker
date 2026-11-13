@@ -70,7 +70,7 @@ const PROFILE_LABELS = {
     "How much to trust a source": "Jak bardzo ufać źródłu",
     "Filing or the company's own release": "Zgłoszenie SEC albo komunikat spółki",
     "Named analyst at an institution": "Analityk z nazwiskiem i instytucją", "Large financial portal": "Duży portal finansowy",
-    "Blog or aggregator": "Blog lub agregator", "This profile lists no sources.": "Ten profil nie podaje źródeł.",
+    "More documents": "Dalsze dokumenty", "Blog or aggregator": "Blog lub agregator", "This profile lists no sources.": "Ten profil nie podaje źródeł.",
   },
 };
 const lang = () => (PROFILE && PROFILE.lang) || "en";
@@ -258,10 +258,13 @@ function chartCard(c, svg, wide) {
 const CHART_KEYS = ["quarterly_revenue", "segments", "operating_margin", "annual_revenue", "debt_maturity"];
 
 /* One chart card by its key, "" when the profile has none. The Overview and the
-   report (a block {type: "chart", ref}) both draw through here. */
-function chartHtml(p, key) {
-  const c = (p.charts || {})[key];
-  if (!c) return "";
+   report (a block {type: "chart", ref}) both draw through here. `over` replaces
+   the card's wording (title, subtitle, note, source) and nothing else: a report
+   that cites different sources than the chart's own note says so in its own words,
+   while the bars stay the chart's. */
+function chartHtml(p, key, over) {
+  if (!(p.charts || {})[key]) return "";
+  const c = Object.assign({}, p.charts[key], over || {});
   switch (key) {
     case "quarterly_revenue": return chartCard(c, quarterlyChart(c), true);
     case "segments": return chartCard(c, segmentsChart(c));

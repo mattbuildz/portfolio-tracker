@@ -135,6 +135,21 @@ function markText(text, ctx) {
   });
 }
 
+/* The wording a report block may replace on a chart: strings only, nothing else. */
+function chartOverrides(block) {
+  const out = {};
+  for (const k of ["title", "subtitle", "note", "source"]) {
+    if (typeof block[k] === "string") out[k] = block[k];
+  }
+  return out;
+}
+
+/* Further documents behind one source (a result is often a press release and a
+   filing). Only http(s) links, whatever the file holds. */
+function alsoUrls(s) {
+  return rpList(s && s.also_urls).map(rpUrl).filter(Boolean);
+}
+
 function sourceHost(s) {
   if (s.publisher) return String(s.publisher);
   try { return new URL(s.url).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
@@ -179,7 +194,7 @@ function renderReport(p) {
   const body = sections.map((s, i) => {
     const blocks = rpList(s.blocks).map(b => {
       if (b.type === "list") return '<ul class="rp-list">' + rpList(b.items).map(it => "<li>" + markText(it, ctx) + "</li>").join("") + "</ul>";
-      if (b.type === "chart") return typeof chartHtml === "function" ? chartHtml(p, b.ref) : "";
+      if (b.type === "chart") return typeof chartHtml === "function" ? chartHtml(p, b.ref, chartOverrides(b)) : "";
       if (b.type === "kpis") return '<div class="kpi-row co-kpis">' + rpList(b.items).map(k => tile(k.label, k.value, k.sub, "kpi-soft")).join("") + "</div>";
       return '<p class="rp-p">' + markText(b.text, ctx) + "</p>";
     }).join("");
@@ -215,12 +230,15 @@ function sourceItem(s) {
   const host = sourceHost(s);
   const meta = [host, s.date, s.id && s.id !== "vault" ? s.id : "", s.accessed ? rpSay("accessed") + " " + s.accessed : "", s.path ? s.path : ""]
     .filter(Boolean).map(rpEsc).join(" · ");
+  const also = alsoUrls(s).map(u => '<a class="btn" href="' + rpEsc(u) + '" target="_blank" rel="noopener">' +
+    rpEsc(decodeURIComponent(u.split("/").pop() || u).slice(0, 40)) + " ↗</a>").join("");
   const cited = s.cited && s.cited.length ?
     '<span class="rp-cited">' + rpEsc(rpSay("Cited in")) + " " + s.cited.map(n => '<button type="button" class="rp-fn" data-jump-fn="' + n + '">' + n + "</button>").join("") + "</span>" : "";
   return '<li class="rp-src"' + (s.key ? ' id="src-' + rpEsc(s.key) + '"' : "") + ">" + trustChip(s.trust) +
     '<div class="rp-src-main"><div class="rp-src-title">' + rpEsc(s.doc || s.id || "") + "</div>" +
     '<div class="rp-src-meta">' + meta + "</div>" +
-    '<div class="rp-src-actions">' + (url ? '<a class="btn" href="' + rpEsc(url) + '" target="_blank" rel="noopener">' + rpEsc(rpSay("Open source ↗")) + "</a>" : "") + cited + "</div></div></li>";
+    '<div class="rp-src-actions">' + (url ? '<a class="btn" href="' + rpEsc(url) + '" target="_blank" rel="noopener">' + rpEsc(rpSay("Open source ↗")) + "</a>" : "") +
+    (also ? '<span class="rp-also">' + rpEsc(rpSay("More documents")) + ": " + also + "</span>" : "") + cited + "</div></div></li>";
 }
 
 /* ---- the popover: one at a time, placed by hand so it never leaves the window */
@@ -314,5 +332,5 @@ if (typeof document !== "undefined" && document.getElementById("panel-company"))
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { reportTexts, numberCitations, readingMinutes, sourceKind, sourceGroups, markText, rpUrl, rpEsc };
+  module.exports = { chartOverrides, alsoUrls, reportTexts, numberCitations, readingMinutes, sourceKind, sourceGroups, markText, rpUrl, rpEsc };
 }

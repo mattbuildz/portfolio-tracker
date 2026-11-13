@@ -79,4 +79,13 @@ assert.strictEqual(r.rpUrl("javascript:alert(1)"), null);
 assert.strictEqual(r.rpUrl('https://x.test/" onclick="y'), null);
 assert.strictEqual(r.rpUrl(undefined), null);
 
+// ---- a chart block may reword its card, but only with strings and only these four fields
+assert.deepStrictEqual(r.chartOverrides({ type: "chart", ref: "x", note: "n", title: "t", points: [1], source: 5, extra: "e" }), { title: "t", note: "n" });
+assert.deepStrictEqual(r.chartOverrides({ type: "chart", ref: "x" }), {});
+
+// ---- further documents: http(s) only
+assert.deepStrictEqual(r.alsoUrls({ also_urls: ["https://a.test/x.htm", "javascript:alert(1)", "ftp://b.test", 7] }), ["https://a.test/x.htm"]);
+assert.deepStrictEqual(r.alsoUrls({}), []);
+assert.deepStrictEqual(r.alsoUrls(null), []);
+
 console.log("ok");
