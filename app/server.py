@@ -13,6 +13,7 @@ Environment variables, all optional:
   PORTFOLIO_LOCAL_DIR       where the API key and fetched transcripts live
                             (store.local_dir); defaults to the data folder.
   PORTFOLIO_SNAPSHOT_FILE   where the Markdown status export goes (snapshot.py).
+  PORTFOLIO_VAULT_DIR       the research folder behind the watchlist (vault.py).
   PORTFOLIO_NO_SNAPSHOT     set: never write that export.
   PORTFOLIO_IDLE_MINUTES    exit after this long without a request; 0 = never.
   PORTFOLIO_NO_BROWSER      set: do not open a browser tab on start.
@@ -40,7 +41,7 @@ import webbrowser
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import bonds
 import history
@@ -51,6 +52,7 @@ import prices as price_source
 import snapshot
 import store
 import transcripts
+import vault
 
 HOST = "127.0.0.1"
 PORT = 8777
@@ -267,6 +269,7 @@ def state_payload() -> dict:
         returns_by_scope[scope] = returns.all_periods(counted, value, date.today(), opening)
         realised_by_scope[scope] = positions.fold(counted)[1] + opening
 
+    research = research_payload(state, rows)
     return {
         "portfolios": [{"id": pf["id"], "name": pf["name"], "count": len(store.holdings(pf))}
                        for pf in state["portfolios"]],
@@ -281,8 +284,44 @@ def state_payload() -> dict:
         "snapshot": snap,
         "data_file": str(store.path()),
         "demo": store.is_demo(),
-        "profiles": store.profiled_tickers(),
+        "profiles": sorted(set(store.profiled_tickers())
+                           | {c["ticker"] for c in research if c["has_profile"]}),
+        "research": {"enabled": vault.root() is not None, "companies": research},
     }
+
+
+def research_payload(state: dict, rows: list[dict]) -> list[dict]:
+    """Researched companies (app/vault.py) with their price and two flags.
+
+    `held`: the active portfolio owns shares. `hidden`: set aside by hand. The
+    watchlist on screen is the rows with neither — derived here from what is
+    on disk, never stored as a list of its own.
+    """
+    held = {r["ticker"] for r in rows if r["shares"] > positions.DUST}
+    hidden = set(store.watch_hidden(state))
+    out = []
+    for c in vault.companies():
+        quote = CACHE.price_for(c["ticker"]) or {}
+        out.append(c | {
+            "held": c["ticker"] in held,
+            "hidden": c["ticker"] in hidden,
+            "price": quote.get("price"),
+            "as_of": quote.get("as_of"),
+            "as_of_kind": quote.get("as_of_kind"),
+            "source": quote.get("source"),
+        })
+    return out
+
+
+def watched_tickers(state: dict) -> list[str]:
+    """What the watchlist needs priced: researched, not hidden. Held ones are
+    priced as holdings anyway, so including them costs nothing extra."""
+    hidden = set(store.watch_hidden(state))
+    return [c["ticker"] for c in vault.companies() if c["ticker"] not in hidden]
+
+
+def with_watched(state: dict, tickers: list[str]) -> list[str]:
+    return tickers + [t for t in watched_tickers(state) if t not in tickers]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -330,12 +369,31 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("company.css", "text/css; charset=utf-8")
         if route == "/theme.css":
             return self._file("theme.css", "text/css; charset=utf-8")
+        if route == "/report.js":
+            return self._file("report.js", "text/javascript; charset=utf-8")
+        if route == "/watchlist.js":
+            return self._file("watchlist.js", "text/javascript; charset=utf-8")
         if route == "/performance.js":
             return self._file("performance.js", "text/javascript; charset=utf-8")
         if route == "/app.css":
             return self._file("app.css", "text/css; charset=utf-8")
         if route in ("/favicon.svg", "/favicon.ico"):
             return self._file("favicon.svg", "image/svg+xml")
+        if route.startswith("/vault/"):
+            # One company's full analysis, read-only (vault.file confines it).
+            _, _, ticker, *rest = route.split("/", 3)
+            if not rest:
+                # /vault/AMD would resolve the pages' relative links against /vault/.
+                self.send_response(301)
+                self.send_header("Location", route + "/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            found = vault.file(unquote(ticker), unquote(rest[0]))
+            if found is None:
+                return self._json({"error": "not found"}, 404)
+            target, ctype = found
+            return self._send(target.read_bytes(), ctype)
         if route == "/api/ping":
             # An open page says so once a minute; that is what keeps the idle
             # watchdog from shutting the server down.
@@ -349,7 +407,8 @@ class Handler(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
         ticker = str(query.get("ticker", "")).strip().upper()
         if route == "/api/company":
-            return self._json({"ticker": ticker, "profile": store.company_profile(ticker)})
+            return self._json({"ticker": ticker,
+                               "profile": vault.profile(ticker) or store.company_profile(ticker)})
         if route == "/api/transcript":
             # Without a quarter: what can be offered. With one: the cached copy,
             # or null — reading never spends an API call; only the POST does.
@@ -420,7 +479,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/prices/refresh":
             state = store.load()
             tickers = [h["ticker"] for h in store.holdings(store.active_portfolio(state))]
-            CACHE.refresh(tickers)
+            CACHE.refresh(with_watched(state, tickers))
             return self._json(state_payload())
 
         if route == "/api/portfolios":
@@ -525,6 +584,17 @@ class Handler(BaseHTTPRequestHandler):
                 CACHE.refresh(missing)
             return self._json(state_payload() | {"log": run.stdout.strip()})
 
+        if route == "/api/watch/hide":
+            # Take a researched company off the watchlist, or put it back.
+            # The analysis stays where it is; only the list forgets it.
+            state = store.load()
+            try:
+                store.set_watch_hidden(state, str(body.get("ticker") or ""), bool(body.get("hidden")))
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
+            store.save(state)
+            return self._json(state_payload())
+
         if route == "/api/split":
             # No money moves — only the share count. Kept as its own kind so
             # the ledger can say what happened instead of faking a buy.
@@ -621,7 +691,7 @@ def _num(value) -> float:
 def startup_fetch() -> None:
     """The automatic fetch: runs once, on open, before anyone clicks anything."""
     state = store.load()
-    tickers = store.all_tickers(state)
+    tickers = with_watched(state, store.all_tickers(state))
     if not tickers:
         print("  startup fetch: no holdings yet — nothing to price")
         return

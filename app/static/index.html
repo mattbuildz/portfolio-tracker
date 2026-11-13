@@ -765,6 +765,7 @@
       <button role="tab" id="tab-holdings" aria-controls="panel-holdings" aria-selected="false">Holdings<span class="tab-count" id="tab-holdings-count">0</span></button>
       <button role="tab" id="tab-tx" aria-controls="panel-tx" aria-selected="false">Transactions<span class="tab-count" id="tab-tx-count">0</span></button>
       <button role="tab" id="tab-performance" aria-controls="panel-performance" aria-selected="false">Performance</button>
+      <button role="tab" id="tab-watch" aria-controls="panel-watch" aria-selected="false" hidden>Watchlist<span class="tab-count" id="tab-watch-count">0</span></button>
       <button role="tab" id="tab-company" aria-controls="panel-company" aria-selected="false" hidden>Company<span class="tab-count" id="tab-company-ticker"></span></button>
     </div>
   </section>
@@ -1108,6 +1109,33 @@
     </section>
   </div>
 
+  <!-- ============================ WATCHLIST =========================== -->
+  <div role="tabpanel" id="panel-watch" aria-labelledby="tab-watch" hidden>
+    <section class="card" aria-labelledby="watch-label">
+      <div class="card-head">
+        <span class="card-title" id="watch-label">Watchlist</span>
+        <span class="hint">companies you have researched but do not hold — read from your research folder, never typed here; buying one moves it to the holdings</span>
+      </div>
+      <div class="table-scroll">
+        <table class="positions watch">
+          <thead>
+            <tr>
+              <th aria-hidden="true"></th>
+              <th scope="col">Company</th>
+              <th scope="col">Last price</th>
+              <th scope="col">Thesis</th>
+              <th scope="col">Next review</th>
+              <th scope="col">Last analysed</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="watch-tbody"></tbody>
+        </table>
+      </div>
+      <p class="filenote" id="watch-note"></p>
+    </section>
+  </div>
+
   <!-- ============================= COMPANY ============================ -->
   <div role="tabpanel" id="panel-company" aria-labelledby="tab-company" hidden></div>
 
@@ -1287,7 +1315,9 @@
 
 <script src="/app.js"></script>
 <script src="/company.js"></script>
+<script src="/report.js"></script>
 <script src="/performance.js"></script>
+<script src="/watchlist.js"></script>
 <script>
   document.getElementById("theme-toggle").addEventListener("click", function () {
     var root = document.documentElement;

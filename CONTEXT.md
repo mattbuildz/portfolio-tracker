@@ -14,6 +14,8 @@ The result of folding every transaction for one company together: how many share
 
 Distinguish from a transaction: a position is a *state*, a transaction is an *event*.
 
+A sale imported from a broker statement removes the cost of the lot it closed (its `basis`), so the average of what stays can move, as at XTB. A sale typed by hand names no lot and leaves the average untouched.
+
 ## Split
 
 A share split — the number of shares held changes with no money moving. Entered by hand as its own kind of transaction.
@@ -94,6 +96,32 @@ What is known and believed about one company: thesis, risks, business, financial
 Optional. A company without a profile is still a full position; it just has nothing more to show.
 
 Distinguish from a position: a position is what you hold, a profile is why you hold it.
+
+## Research folder
+
+Notes kept outside this app: one folder per company, holding the **full analysis** (many linked pages) and, optionally, its company profile. Written by a research workflow; the app only reads it.
+
+Distinguish from a company profile: the profile is one screen distilled from the full analysis, not a second analysis.
+
+## Report
+
+The article half of a company profile: a gist and sections of prose, each claim tied to a source by a **citation**. Read once, when first sitting down to a company, in 10–20 minutes. A digest of a fuller analysis kept in the research folder, never a second analysis: it holds no figure the full analysis does not.
+
+Distinguish from the profile's cards (thesis, scorecard, risks), which are for glancing at while tracking a company, not for reading.
+
+## Citation
+
+A verbatim quote from a source, in the language of that source, tied to one statement in a report. It is evidence, not decoration: if the link dies, the quote still shows what was there and when it was read. Its footnote number is derived (order of first appearance), never stored.
+
+Distinguish from a source: a source is a document; a citation is one passage of it. One 10-Q can stand behind a dozen citations.
+
+## Watched company
+
+A company with a research folder that the active portfolio holds no shares of. **Derived, never stored**: researching a company puts it on the watchlist, buying it takes it off, selling out of it puts it back.
+
+The one stored fact is the opposite — a researched company **set aside** by hand, which stays off the watchlist until put back.
+
+Distinguish from a position with a target weight but no shares: that is portfolio policy waiting for a purchase; a watched company has no place in the policy at all.
 
 ## Transcript
 

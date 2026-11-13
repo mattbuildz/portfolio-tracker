@@ -12,6 +12,8 @@
 let COMPANY = null;           // ticker on screen
 let PROFILE = null;           // its profile, null when it has none, undefined while loading
 let TRANSCRIPT = null;        // {overview, doc, query, busy, error}
+let COMPANY_FROM = "overview"; // the tab the back button returns to
+let COMPANY_TAB = "overview";  // Overview, Report or Sources of the company on screen (report.js)
 
 const esc = (s) => String(s === null || s === undefined ? "" : s)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -21,14 +23,74 @@ const esc = (s) => String(s === null || s === undefined ? "" : s)
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const numOrNull = (v) => (v === null || v === undefined || v === "" ? null : num(v));
 
+/* A profile may set "lang": "pl". Its sections then render with these labels
+   and with Polish number formats (5,83 mld $); the rest of the app stays in
+   English. Keys are the English labels, so a missing entry falls back to them. */
+const PROFILE_LABELS = {
+  pl: {
+    "company profile as of": "profil spółki na", "Thesis status": "Status tezy", "reviewed": "przegląd",
+    "next review": "następny przegląd", "loading the company profile": "wczytuję profil spółki",
+    "Last price": "Ostatni kurs", "Weight / target": "Waga / cel", "Unrealised profit": "Niezrealizowany zysk",
+    "no quote": "brak notowania", "fetch prices to value it": "pobierz ceny, żeby wycenić", "no target": "brak celu",
+    "no drift to show": "brak odchylenia", "drift": "odchylenie", "over target": "powyżej celu",
+    "under target": "poniżej celu", "on target": "w celu", "vs your average price": "względem twojej średniej ceny",
+    "Thesis": "Teza", "why hold it": "dlaczego to trzymasz", "Next checkpoint": "Następny punkt kontrolny",
+    "Source": "Źródło", "Scorecard": "Scorecard", "What has to stay true": "Co musi pozostać prawdą",
+    "the conditions the thesis rests on": "warunki, na których stoi teza", "Risks": "Ryzyka",
+    "what could make this wrong": "co może sprawić, że teza się nie obroni",
+    "Situation at a glance": "Sytuacja w skrócie", "as of": "stan na", "What it sells": "Co sprzedaje",
+    "Last quarter": "Ostatni kwartał", "reported on": "raport z", "reported": "wynik", "Reported": "Wynik", "Guided": "Prognoza",
+    "Consensus": "Konsensus", "y/y": "r/r", "guidance": "prognoza", "Revenue growth": "Wzrost przychodu",
+    "What the price pays": "Za co płacisz w cenie", "Balance sheet and cash": "Bilans i gotówka", "Next": "Dalej",
+    "What changed": "Co się zmieniło", "since": "od", "Plan": "Plan",
+    "beat": "powyżej", "watch": "uwaga", "miss": "poniżej", "in line": "zgodnie",
+    "Guidance track record": "Prognozy zarządu kontra wyniki", "Revenue guided": "Prognoza przychodu",
+    "EPS guided": "Prognoza EPS", "pending": "czeka", "guided range": "zakres prognozy",
+    "above the top": "powyżej górnej granicy", "inside": "w zakresie", "below": "poniżej",
+    "Annual revenue outlook, one step per update": "Prognoza przychodu na rok, krok po kroku",
+    "not reported yet": "jeszcze bez wyniku",
+    "Reading between the lines": "Między wierszami", "what the outlook needs": "czego wymaga prognoza",
+    "benchmark": "próg", "It stops being true if…": "Teza przestaje być prawdziwa, jeśli…", "Check": "Sprawdź",
+    "Now": "Teraz", "thesis": "teza", "triggered": "spełniony", "not triggered": "niespełniony",
+    "confirmed": "potwierdzona", "weakened": "osłabiona", "broken": "złamana", "decide": "do decyzji",
+    "Open disputes — two readings of the same facts": "Otwarte spory — dwa odczyty tych samych faktów",
+    "Reading A": "Odczyt A", "Reading B": "Odczyt B", "What is not known": "Czego nie wiadomo",
+    "Earnings call": "Konferencja wynikowa", "held": "odbyła się", "what was said, in short": "co padło, w skrócie",
+    "revenue": "przychód", "computed Q4": "Q4 wyliczony", "gross margin, right axis": "marża brutto, prawa oś",
+    "gross margin": "marża brutto", "company guidance": "prognoza spółki",
+    "computed: year minus three quarters": "wyliczony: rok minus trzy kwartały", "range": "zakres",
+    "low–high forecast": "rozpiętość prognoz",
+    "Overview": "Przegląd", "Report": "Raport", "Sources": "Źródła", "Gist": "Sedno", "min read": "min czytania",
+    "In this report": "W tym raporcie", "No report yet": "Brak raportu",
+    "The report is written with the full analysis.": "Raport powstaje razem z pełną analizą.",
+    "Company and regulator documents": "Dokumenty spółki i regulatora", "Analysts and press": "Analitycy i prasa",
+    "From your vault": "Z twojego vaulta", "Read, not cited": "Przeczytane, niecytowane",
+    "Open source ↗": "Otwórz źródło ↗", "Show in sources": "Pokaż w źródłach", "Cited in": "Cytowane w",
+    "accessed": "dostęp", "Trust": "Zaufanie", "Original quote": "Cytat z oryginału", "Definition": "Wyjaśnienie",
+    "How much to trust a source": "Jak bardzo ufać źródłu",
+    "Filing or the company's own release": "Zgłoszenie SEC albo komunikat spółki",
+    "Named analyst at an institution": "Analityk z nazwiskiem i instytucją", "Large financial portal": "Duży portal finansowy",
+    "Blog or aggregator": "Blog lub agregator", "This profile lists no sources.": "Ten profil nie podaje źródeł.",
+  },
+};
+const lang = () => (PROFILE && PROFILE.lang) || "en";
+const say = (en) => (PROFILE_LABELS[lang()] || {})[en] || en;
+
+/* A figure with a decimal point, or a decimal comma in a Polish profile. */
+const dec = (v, dp) => { const s = num(v).toFixed(dp); return lang() === "pl" ? s.replace(".", ",") : s; };
+/* Billions in, "$29.6B" (or "29,6 mld $") out; dollars in, "$3.30" (or "3,30 $"). */
+const bn = (b, dp) => lang() === "pl" ? dec(b, dp) + " mld $" : "$" + num(b).toFixed(dp) + "B";
+const usd = (v, dp) => lang() === "pl" ? dec(v, dp) + " $" : "$" + num(v).toFixed(dp);
 /* Millions in, "$29.6B" out. */
-const billions = (millions, dp) => "$" + (num(millions) / 1000).toFixed(dp === undefined ? 1 : dp) + "B";
+const billions = (millions, dp) => bn(num(millions) / 1000, dp === undefined ? 1 : dp);
 
 TABS.push("company");
 $("tab-company").addEventListener("click", () => showTab("company"));
 
-async function openCompany(ticker) {
+async function openCompany(ticker, from) {
   COMPANY = ticker;
+  COMPANY_FROM = from || "overview";
+  COMPANY_TAB = "overview";
   PROFILE = undefined;
   TRANSCRIPT = { overview: null, doc: null, query: "", busy: false, error: "" };
   $("tab-company").hidden = false;
@@ -60,10 +122,11 @@ function renderCompany() {
   const panel = $("panel-company");
   const state = computed();
   const row = state.rows.find(r => r.t === COMPANY);
-  const name = PROFILE ? PROFILE.name : (row ? row.name : COMPANY);
+  const w = !row && typeof researched === "function" ? researched(COMPANY) : null;
+  const name = PROFILE ? PROFILE.name : (row ? row.name : (w ? w.name : COMPANY));
   const status = PROFILE && PROFILE.status;
   const profileNote = PROFILE === undefined ? "" :
-    PROFILE ? " · company profile as of " + esc(PROFILE.as_of) : " · no company profile";
+    PROFILE ? " · " + say("company profile as of") + " " + esc(PROFILE.as_of) : " · no company profile";
 
   panel.innerHTML =
     '<section class="card co-head">' +
@@ -72,16 +135,56 @@ function renderCompany() {
         '<div><div class="pf-title">' + esc(name) + '</div><div class="pf-sub"><span class="tkr">' + esc(COMPANY) + "</span>" +
           profileNote + "</div></div>" +
         (status ? statusBadge(status.value, status.label) : "") +
-        '<button class="btn co-back" type="button" id="co-back">← Overview</button>' +
+        '<span class="co-head-actions">' +
+          (typeof researched === "function" && researched(COMPANY) ? analysisLink(COMPANY) : "") +
+          '<button class="btn" type="button" id="co-back">← ' + (COMPANY_FROM === "watch" ? "Watchlist" : "Overview") + "</button>" +
+        "</span>" +
       "</div>" +
       (PROFILE ? '<p class="co-headline">' + esc(PROFILE.headline) + "</p>" : "") +
     "</section>" +
     '<div class="kpi-row co-kpis" id="co-position">' + positionTiles(state) + "</div>" +
-    (PROFILE === undefined ? "" : PROFILE ? profileSections(PROFILE) : noProfile()) +
-    '<section class="card co-section" id="co-transcript"></section>';
+    '<div class="co-tabs" id="co-tabs" role="tablist"></div><div id="co-body"></div>';
 
-  $("co-back").addEventListener("click", () => showTab("overview"));
-  renderTranscript();
+  $("co-back").addEventListener("click", () => showTab(COMPANY_FROM));
+  renderCompanyBody();
+}
+
+/* The tabs of one company: Overview always; Report when the profile has an
+   article, Sources when it lists any (report.js draws both). */
+function companyTabs() {
+  const tabs = [["overview", "Overview"]];
+  if (PROFILE && PROFILE.report && (PROFILE.report.sections || []).length) tabs.push(["report", "Report"]);
+  if (PROFILE && Array.isArray(PROFILE.sources) && PROFILE.sources.length) tabs.push(["sources", "Sources"]);
+  return tabs;
+}
+
+function setCompanyTab(name) {
+  if (name === COMPANY_TAB) return;
+  COMPANY_TAB = name;
+  renderCompanyBody();
+}
+
+function renderCompanyBody() {
+  const bar = $("co-tabs"), body = $("co-body");
+  if (!bar || !body) return;
+  const tabs = companyTabs();
+  if (!tabs.some(t => t[0] === COMPANY_TAB)) COMPANY_TAB = "overview";
+  bar.hidden = tabs.length < 2;
+  bar.innerHTML = tabs.map(([id, label]) => '<button type="button" role="tab" class="co-tab" data-tab="' + id + '" aria-selected="' +
+    (id === COMPANY_TAB) + '">' + esc(say(label)) + "</button>").join("");
+  bar.querySelectorAll(".co-tab").forEach(b => b.addEventListener("click", () => {
+    closePop();
+    setCompanyTab(b.dataset.tab);
+    bar.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+  }));
+  closePop();
+  if (COMPANY_TAB === "report") body.innerHTML = renderReport(PROFILE);
+  else if (COMPANY_TAB === "sources") body.innerHTML = renderSources(PROFILE);
+  else {
+    body.innerHTML = (PROFILE === undefined ? "" : PROFILE ? profileSections(PROFILE) : noProfile()) +
+      '<section class="card co-section" id="co-transcript"></section>';
+    renderTranscript();
+  }
 }
 
 /* Price, weight against target, profit — and the thesis status, which is the
@@ -90,16 +193,23 @@ function positionTiles(state) {
   const r = state.rows.find(x => x.t === COMPANY);
   let tiles;
   if (!r) {
-    tiles = tile("Position", "not held", "this company is not in the active portfolio");
+    // A researched company carries its own price (watchlist.js); one that is
+    // neither held nor researched has nothing to show but that fact.
+    const w = typeof researched === "function" ? researched(COMPANY) : null;
+    const priced = w && w.price !== null && w.price !== undefined;
+    tiles = (w ? tile("Last price", priced ? money(w.price) : "no quote",
+                      priced ? stampText(w) + (w.source ? " · " + w.source : "") : "fetch prices to value it") : "") +
+      tile("Position", "not held", !w ? "this company is not in the active portfolio"
+        : w.hidden ? "researched, set aside — hidden from the watchlist" : "researched — on your watchlist");
   } else {
     const weight = r.w !== null && r.w !== undefined ? r.w.toFixed(2) + "%" : "—";
-    const target = r.parked || r.target === null || r.target === undefined ? "no target" : r.target.toFixed(2) + "%";
-    const drift = r.d === null || r.d === undefined ? "no drift to show"
-      : "drift " + pct(r.d, 2).replace("%", " pp") + (r.d > 0 ? " · over target" : r.d < 0 ? " · under target" : " · on target");
-    tiles = tile("Last price", r.priced ? money(r.price) : "no quote", r.priced ? (r.source || "") : "fetch prices to value it") +
-      tile("Weight / target", weight + " / " + target, drift) +
-      tile("Unrealised profit", r.pl === null ? "—" : money(r.pl, true),
-           r.basis ? pct(r.pl / r.basis * 100, 2) + " vs your average price" : "");
+    const target = r.parked || r.target === null || r.target === undefined ? say("no target") : r.target.toFixed(2) + "%";
+    const drift = r.d === null || r.d === undefined ? say("no drift to show")
+      : say("drift") + " " + pct(r.d, 2).replace("%", " pp") + " · " + say(r.d > 0 ? "over target" : r.d < 0 ? "under target" : "on target");
+    tiles = tile(say("Last price"), r.priced ? money(r.price) : say("no quote"), r.priced ? (r.source || "") : say("fetch prices to value it")) +
+      tile(say("Weight / target"), weight + " / " + target, drift) +
+      tile(say("Unrealised profit"), r.pl === null ? "—" : money(r.pl, true),
+           r.basis ? pct(r.pl / r.basis * 100, 2) + " " + say("vs your average price") : "");
   }
   return tiles + statusTile();
 }
@@ -107,10 +217,10 @@ function positionTiles(state) {
 function statusTile() {
   if (PROFILE === undefined) return tile("Thesis status", "…", "loading the company profile");
   const s = PROFILE && PROFILE.status;
-  if (!s) return tile("Thesis status", "—", PROFILE ? "the profile gives no status" : "no company profile");
-  const sub = [s.reviewed ? "reviewed " + s.reviewed : "", s.next_review ? "next review " + s.next_review : ""]
+  if (!s) return tile(say("Thesis status"), "—", PROFILE ? "the profile gives no status" : "no company profile");
+  const sub = [s.reviewed ? say("reviewed") + " " + s.reviewed : "", s.next_review ? say("next review") + " " + s.next_review : ""]
     .filter(Boolean).join(" · ");
-  return tile("Thesis status", s.label || s.value, sub, "kpi-status " + (STATUS_CLASS[s.value] || ""));
+  return tile(say("Thesis status"), s.label || s.value, sub, "kpi-status " + (STATUS_CLASS[s.value] || ""));
 }
 
 /* Every argument is escaped here, so callers pass plain text. */
@@ -126,8 +236,9 @@ function statusBadge(value, label) {
 
 function noProfile() {
   return '<section class="card co-section co-empty"><div class="card-title">No company profile for ' + esc(COMPANY) + "</div>" +
-    '<p class="hint">Profiles are optional. A company gets one when a <code>' + esc(COMPANY) +
-    '.json</code> file sits in the <code>companies/</code> folder next to the portfolio data — see the demo’s AVGO for the shape. ' +
+    '<p class="hint">Profiles are optional. A company gets one when its research folder holds a <code>' + esc(COMPANY) +
+    '/profil.json</code>, or a <code>' + esc(COMPANY) + '.json</code> sits in the <code>companies/</code> folder next to the portfolio data — see the demo’s AVGO for the shape. ' +
+    (typeof researched === "function" && researched(COMPANY) ? "Until then the full analysis is one click away, top right. " : "") +
     "Transcripts below work for every company.</p></section>";
 }
 
@@ -140,11 +251,33 @@ function chartCard(c, svg, wide) {
   return '<section class="card co-chart' + (wide ? " wide" : "") + '"><div class="co-section-head"><span class="card-title">' +
     esc(c.title) + '</span><span class="hint">' + esc(c.subtitle || "") + "</span></div>" + svg +
     (c.note ? '<p class="co-note">' + esc(c.note) + "</p>" : "") +
-    '<p class="co-source">Source: ' + esc(c.source || "") + "</p></section>";
+    '<p class="co-source">' + say("Source") + ": " + esc(c.source || "") + "</p></section>";
+}
+
+/* The five charts a profile may carry, in the order the Overview lays them out. */
+const CHART_KEYS = ["quarterly_revenue", "segments", "operating_margin", "annual_revenue", "debt_maturity"];
+
+/* One chart card by its key, "" when the profile has none. The Overview and the
+   report (a block {type: "chart", ref}) both draw through here. */
+function chartHtml(p, key) {
+  const c = (p.charts || {})[key];
+  if (!c) return "";
+  switch (key) {
+    case "quarterly_revenue": return chartCard(c, quarterlyChart(c), true);
+    case "segments": return chartCard(c, segmentsChart(c));
+    case "operating_margin": return chartCard(c, simpleBars(c, "period", v => dec(v, 1) + "%", { highlightLast: true, dip: c.mark_dip !== false }));
+    case "annual_revenue": return chartCard(c, annualChart(c));
+    case "debt_maturity": {
+      // Debt in millions for a company whose whole debt would round to "$0.7B".
+      const label = v => !v ? usd(0, 0) : c.unit === "M"
+        ? (lang() === "pl" ? dec(v, v < 100 ? 1 : 0) + " mln $" : "$" + v.toFixed(v < 100 ? 1 : 0) + "M") : billions(v);
+      return chartCard(c, simpleBars(c, "year", label, { tone: "purple" }));
+    }
+    default: return "";
+  }
 }
 
 function profileSections(p) {
-  const ch = p.charts || {};
   const thesis = p.thesis || {};
   const kpiList = p.kpis || [];
   // A kpi entry {"from": "scorecard"} marks where the scorecard tile goes;
@@ -157,22 +290,18 @@ function profileSections(p) {
   const requires = (thesis.requires || []).map(x =>
     '<div class="req"><b>' + esc(x.title) + "</b><p>" + esc(x.text) + "</p></div>").join("");
 
-  return '<div class="kpi-row co-kpis">' + kpis + "</div>" +
-    section("Thesis", "why hold it" + (p.status && p.status.reviewed ? " · reviewed " + p.status.reviewed : ""),
+  return (p.glance ? glanceSection(p.glance) : "") +
+    '<div class="kpi-row co-kpis">' + kpis + "</div>" +
+    section(say("Thesis"), say("why hold it") + (p.status && p.status.reviewed ? " · " + say("reviewed") + " " + p.status.reviewed : ""),
       '<p class="co-lede">' + esc(thesis.summary) + '</p><div class="pillars">' + pillars + "</div>" +
-      (p.status && p.status.next_checkpoint ? '<div class="checkpoint"><span>Next checkpoint</span> ' + esc(p.status.next_checkpoint) + "</div>" : "")) +
+      (p.status && p.status.next_checkpoint ? '<div class="checkpoint"><span>' + say("Next checkpoint") + "</span> " + esc(p.status.next_checkpoint) + "</div>" : "")) +
     (p.hidden_assumption ? assumptionCard(p.hidden_assumption) : "") +
-    '<div class="co-grid">' +
-      (ch.quarterly_revenue ? chartCard(ch.quarterly_revenue, quarterlyChart(ch.quarterly_revenue), true) : "") +
-      (ch.segments ? chartCard(ch.segments, segmentsChart(ch.segments)) : "") +
-      (ch.operating_margin ? chartCard(ch.operating_margin, simpleBars(ch.operating_margin, "period", v => v.toFixed(1) + "%", { highlightLast: true, dip: true })) : "") +
-      (ch.annual_revenue ? chartCard(ch.annual_revenue, annualChart(ch.annual_revenue)) : "") +
-      (ch.debt_maturity ? chartCard(ch.debt_maturity, simpleBars(ch.debt_maturity, "year", v => v ? billions(v) : "$0", { tone: "purple" })) : "") +
-    "</div>" +
-    (p.scorecard ? section("Scorecard", p.scorecard.method, scorecard(p.scorecard)) : "") +
-    section("What has to stay true", "the conditions the thesis rests on",
+    (p.guidance_track ? guidanceTrack(p.guidance_track) : "") +
+    '<div class="co-grid">' + CHART_KEYS.map(k => chartHtml(p, k)).join("") + "</div>" +
+    (p.scorecard ? section(say("Scorecard"), p.scorecard.method, scorecard(p.scorecard)) : "") +
+    section(say("What has to stay true"), say("the conditions the thesis rests on"),
       '<div class="reqs">' + requires + "</div>" + invalidationChecklist(p.invalidation || [], p.as_of)) +
-    section("Risks", "what could make this wrong",
+    section(say("Risks"), say("what could make this wrong"),
       '<div class="risks">' + (p.risks || []).map(riskCard).join("") + "</div>" + disputes(p.disputes || [])) +
     (p.call ? callCard(p.call) : "") +
     '<p class="co-disclaimer">' + esc(p.disclaimer || "") + " " +
@@ -181,37 +310,178 @@ function profileSections(p) {
 
 /* -------------------------------------------------------------- sections */
 
+/* Result words in a profile ("beat", "miss", "good", …) to the badge colours. */
+const TONE = { beat: "ok", good: "ok", watch: "warn", miss: "bad", bad: "bad" };
+const chip = (result) => result ? '<span class="status-badge sm ' + (TONE[result] || "") + '">' + esc(say(result)) + "</span>" : "";
+
+/* The first card of a profile: what the company is, how the last quarter went,
+   what the price pays, the balance sheet, what comes next and what changed —
+   enough to know the situation without reading further. Every part optional. */
+function glanceSection(g) {
+  const q = g.quarter || {};
+  const qRows = (q.rows || []).map(r => "<tr><th>" + esc(r.metric) + '</th><td class="num strong">' + esc(r.actual) +
+    '</td><td class="num">' + esc(r.guidance) + '</td><td class="num">' + esc(r.consensus) + '</td><td class="num">' + esc(r.yoy) +
+    "</td><td>" + chip(r.result) + "</td></tr>").join("");
+  const quarter = qRows ? '<div class="glance-block"><div class="co-subhead">' + say("Last quarter") + " · " + esc(q.period) +
+      (q.reported ? ", " + say("reported on") + " " + esc(q.reported) : "") + "</div>" +
+    '<div class="glance-table-wrap"><table class="glance-table"><thead><tr><th></th><th>' + say("Reported") + "</th><th>" + say("Guided") +
+    "</th><th>" + say("Consensus") + "</th><th>" + say("y/y") + "</th><th></th></tr></thead>" +
+    "<tbody>" + qRows + "</tbody></table></div>" + (q.note ? '<p class="co-source">' + esc(q.note) + "</p>" : "") + "</div>" : "";
+
+  const t = g.trend;
+  const trend = t && (t.points || []).length ? '<div class="glance-block"><div class="co-subhead">' + esc(t.title || say("Revenue growth")) + "</div>" +
+    simpleBars(t, "q", v => (v >= 0 ? "+" : "") + v.toFixed(0) + "%", {}) +
+    '<div class="chart-key"><span><i class="k-bar"></i>' + say("reported") + '</span><span><i class="k-forecast"></i>' + say("guidance") + "</span></div>" +
+    (t.reading ? '<p class="co-note">' + esc(t.reading) + "</p>" : "") + "</div>" : "";
+
+  const facts = (title, list) => list && list.length ? '<div class="glance-block"><div class="co-subhead">' + esc(title) + '</div><dl class="glance-facts">' +
+    list.map(f => "<div><dt>" + esc(f.label) + '</dt><dd><b class="num">' + esc(f.value) + "</b>" + esc(f.context) + "</dd></div>").join("") +
+    "</dl></div>" : "";
+
+  const n = g.next;
+  const next = n ? '<div class="glance-block glance-next"><div class="co-subhead">' + say("Next") + " · " + esc(n.date) + "</div><p>" + esc(n.event) + "</p>" +
+    ((n.watch || []).length ? '<ul class="glance-watch">' + n.watch.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>" : "") + "</div>" : "";
+
+  const ch = g.changes || [];
+  const changes = ch.length ? '<div class="glance-block"><div class="co-subhead">' + say("What changed") + (g.changed_since ? " " + say("since") + " " + esc(g.changed_since) : "") +
+    '</div><ul class="glance-changes">' + ch.map(c => '<li class="' + (TONE[c.tone] || "") + '"><span class="glance-date">' + esc(c.date) + "</span>" +
+    esc(c.text) + "</li>").join("") + "</ul></div>" : "";
+
+  return '<section class="card co-section co-glance"><div class="co-section-head"><span class="glance-tag">' + say("Situation at a glance") + "</span>" +
+      (g.as_of ? '<span class="hint">' + say("as of") + " " + esc(g.as_of) + "</span>" : "") + "</div>" +
+    (g.verdict ? '<p class="glance-verdict">' + esc(g.verdict) + "</p>" : "") +
+    (g.business ? '<p class="glance-business"><b>' + say("What it sells") + "</b>" + esc(g.business) + "</p>" : "") +
+    (quarter ? '<div class="glance-grid one">' + quarter + "</div>" : "") +
+    (g.valuation || g.balance ? '<div class="glance-grid">' + facts(say("What the price pays"), g.valuation) + facts(say("Balance sheet and cash"), g.balance) + "</div>" : "") +
+    (trend || next ? '<div class="glance-grid">' + trend + next + "</div>" : "") +
+    (changes ? '<div class="glance-grid one">' + changes + "</div>" : "") +
+    (g.plan ? '<p class="glance-plan"><b>' + say("Plan") + "</b>" + esc(g.plan) + "</p>" : "") +
+    "</section>";
+}
+
+/* Each quarter's guided range as a band and the reported figure as a dot, for
+   revenue and EPS; then how the annual outlook moved, update by update. */
+function guidanceTrack(gt) {
+  // Up to three decimals, trailing zeros dropped: 2.475, 2.65, 4.7.
+  const short = v => { const s = String(Number(num(v).toFixed(3))); return lang() === "pl" ? s.replace(".", ",") : s; };
+  const bnRange = (lo, hi) => lang() === "pl" ? short(lo) + "–" + short(hi) + " mld $" : "$" + short(lo) + "–" + short(hi) + "B";
+  const bnShort = v => lang() === "pl" ? short(v) + " mld $" : "$" + short(v) + "B";
+  const verdict = (v, lo, hi) => v === null ? "" : v > hi ? "ok" : v >= lo ? "mid" : "bad";
+  // The second metric is EPS unless the profile names another one, e.g.
+  // {"label": "Marża brutto", "guided_label": "Prognoza marży", "unit": "pct"}.
+  const second = gt.second || {};
+  const fmt2 = v => second.unit === "pct" ? dec(v, 1) + "%" : second.unit === "bn" ? bnShort(v) : usd(v, 2);
+  const range2 = (lo, hi) => second.unit === "pct" ? dec(lo, 1) + "–" + dec(hi, 1) + "%" : second.unit === "bn" ? bnRange(lo, hi)
+    : lang() === "pl" ? dec(lo, 2) + "–" + dec(hi, 2) + " $" : "$" + lo.toFixed(2) + "–" + hi.toFixed(2);
+  const hasSecond = (gt.rows || []).some(r => r.eps_low !== undefined);
+  // A point guidance ("about $34.8B") still gets a visible band: ±2% of it.
+  const range = (lo, hi, v) => {
+    const w = (hi - lo) || Math.abs(hi) * 0.04 || 1, min = lo - w, max = hi + w;
+    const pos = x => Math.max(0, Math.min(100, (x - min) / (max - min) * 100));
+    return '<span class="gt-range" role="img" aria-label="' + esc(say("guided range") + " " + lo + "–" + hi + ", " +
+      (v === null ? say("not reported yet") : say("reported") + " " + v)) + '">' +
+      '<i class="gt-band" style="left:' + pos(lo) + "%;width:" + (pos(hi) - pos(lo)) + '%"></i>' +
+      (v === null ? "" : '<i class="gt-dot ' + verdict(v, lo, hi) + '" style="left:' + pos(v) + '%"></i>') + "</span>";
+  };
+  const rows = (gt.rows || []).map(r => {
+    const rl = num(r.rev_low), rh = num(r.rev_high), rv = numOrNull(r.rev);
+    const el = num(r.eps_low), eh = num(r.eps_high), ev = numOrNull(r.eps);
+    // A single guided figure reads "about $34.8B", a range "$2.475–2.625B".
+    const about = lang() === "pl" ? "ok. " : "about ";
+    return "<tr><th>" + esc(r.period) + '</th><td class="num">' + (rl === rh ? about + bnShort(rl) : bnRange(rl, rh)) +
+      '</td><td class="gt-viz">' + range(rl, rh, rv) +
+      '</td><td class="num strong">' + (rv === null ? say("pending") : bnShort(rv)) + "</td>" +
+      (hasSecond ? (r.eps_low === undefined ? "<td></td><td></td><td></td>" :
+        '<td class="num">' + (el === eh ? about + fmt2(el) : range2(el, eh)) + '</td><td class="gt-viz">' + range(el, eh, ev) +
+        '</td><td class="num strong">' + (ev === null ? say("pending") : fmt2(ev)) + "</td>") : "") + "</tr>";
+  }).join("");
+  const table = rows ? '<div class="gt-wrap"><table class="gt-table"><thead><tr><th></th><th>' + say("Revenue guided") + "</th><th></th><th>" + say("Reported") + "</th>" +
+    (hasSecond ? "<th>" + esc(second.guided_label || say("EPS guided")) + "</th><th></th><th>" + say("Reported") + "</th>" : "") +
+    "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
+    '<div class="chart-key gt-key"><span><i class="k-band"></i>' + say("guided range") + '</span><span><i class="k-dot ok"></i>' + say("above the top") +
+    '</span><span><i class="k-dot mid"></i>' + say("inside") + '</span><span><i class="k-dot bad"></i>' + say("below") + "</span></div>" : "";
+  const paths = (gt.annual || []).map(a => {
+    const steps = (a.path || []).map((v, i, all) => '<span class="gt-step' + (i === all.length - 1 && a.reported === undefined ? " last" : "") +
+      '">' + bnShort(v) + "</span>");
+    if (a.reported !== undefined) steps.push('<span class="gt-step reported">' + say("reported") + " " + bnShort(a.reported) + "</span>");
+    return '<div class="gt-path"><b>' + esc(a.year) + "</b>" + steps.join('<i class="gt-arrow">→</i>') + "</div>";
+  }).join("");
+  return section(gt.title || say("Guidance track record"), gt.subtitle || "",
+    table + (paths ? '<div class="co-subhead">' + say("Annual revenue outlook, one step per update") + '</div><div class="gt-paths">' + paths + "</div>" : "") +
+    (gt.note ? '<p class="co-note">' + esc(gt.note) + "</p>" : "") +
+    (gt.source ? '<p class="co-source">' + say("Source") + ": " + esc(gt.source) + "</p>" : ""));
+}
+
 /* The headline layer's result as the value, the other layers as the sub-line:
    "W2 92/100" over "W1 9/9 · W4 17/25 · W3 0.15". Built from the layers, so
    it cannot disagree with the scorecard section below. */
 function scorecardTile(s) {
   const layers = s.layers || [];
   const isRatio = l => l.ratio !== undefined;
-  const result = l => l.id + " " + (isRatio(l) ? num(l.ratio).toFixed(2) : num(l.score) + "/" + num(l.max));
+  const plain = v => lang() === "pl" ? String(num(v)).replace(".", ",") : String(num(v));
+  const result = l => l.id + " " + (isRatio(l) ? dec(l.ratio, 2) : plain(l.score) + "/" + plain(l.max));
   const scored = layers.filter(l => !isRatio(l));
   const head = layers.find(l => l.id === s.headline) ||
     scored.slice().sort((a, b) => num(b.max) - num(a.max))[0] || layers[0];
   if (!head) return "";
   const rest = scored.filter(l => l !== head).concat(layers.filter(l => isRatio(l) && l !== head));
-  return tile("Scorecard", result(head), rest.map(result).join(" · "), "kpi-soft");
+  return tile(say("Scorecard"), result(head), rest.map(result).join(" · "), "kpi-soft");
+}
+
+/* A hidden assumption shown as a few labelled bars (reported, guided, what the
+   outlook needs) — for a profile that has no capacity-times-content story. */
+function assumptionBars(a) {
+  const bars = a.bars.map(b => ({ label: String(b.label || ""), sub: String(b.sub || ""), value: num(b.value), kind: String(b.kind || "") }));
+  const fmt = v => { const s = String(Number(v.toFixed(2))); return (a.prefix || "") + (lang() === "pl" ? s.replace(".", ",") : s) + (a.suffix || ""); };
+  const max = niceMax(Math.max(...bars.map(b => b.value), 0) * 1.08);
+  const W = 640, L = 150, R = 24, T = 10, rowH = 46, H = T + bars.length * rowH + 34;
+  const x = v => L + (W - L - R) * v / max;
+  const cls = { reported: "bar", guided: "bar forecast", needed: "g-implied", implied: "g-implied" };
+  let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(a.title) + '">' +
+    '<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="6" class="hatch-line"/></pattern></defs>';
+  const bottom = T + bars.length * rowH;
+  for (let i = 0; i <= 4; i++) {
+    const v = max * i / 4;
+    svg += '<line class="grid" x1="' + x(v) + '" x2="' + x(v) + '" y1="' + T + '" y2="' + bottom + '"/><text class="axis" x="' + x(v) + '" y="' + (bottom + 16) + '" text-anchor="middle">' + esc(fmt(v)) + "</text>";
+  }
+  bars.forEach((b, i) => {
+    const y = T + i * rowH + 6;
+    svg += '<text class="lbl strong" x="0" y="' + (y + 13) + '">' + esc(b.label) + '</text><text class="lbl" x="0" y="' + (y + 29) + '">' + esc(b.sub) + "</text>" +
+      '<rect class="' + (cls[b.kind] || "bar") + '" x="' + x(0) + '" y="' + y + '" width="' + Math.max(0, x(b.value) - x(0)) + '" height="32" rx="4"><title>' + esc(b.label + ": " + fmt(b.value)) + "</title></rect>" +
+      '<text class="val" x="' + (x(b.value) + 6) + '" y="' + (y + 21) + '">' + esc(fmt(b.value)) + "</text>";
+  });
+  svg += '<text class="axis" x="' + L + '" y="' + (H - 2) + '">' + esc(a.unit || "") + "</text></svg>";
+  const kinds = new Set(bars.map(b => b.kind));
+  const key = '<div class="chart-key">' + (kinds.has("reported") ? '<span><i class="k-bar"></i>' + say("reported") + "</span>" : "") +
+    (kinds.has("guided") ? '<span><i class="k-forecast"></i>' + say("guidance") + "</span>" : "") +
+    (kinds.has("needed") || kinds.has("implied") ? '<span><i class="k-implied"></i>' + say("what the outlook needs") + "</span>" : "") + "</div>";
+  return '<section class="card co-section co-insight">' +
+    '<div class="co-section-head"><span class="insight-tag">' + say("Reading between the lines") + '</span><span class="card-title">' + esc(a.title) + "</span></div>" +
+    '<div class="insight-body"><div>' + svg + key + '</div><p class="co-lede">' + esc(a.text) + "</p></div>" +
+    '<p class="co-source">' + say("Source") + ": " + esc(a.source) + "</p></section>";
 }
 
 function assumptionCard(a) {
+  if (Array.isArray(a.bars) && a.bars.length) return assumptionBars(a);
   const gw = num(a.gw), perLow = num(a.per_gw_low), perHigh = num(a.per_gw_high), guided = num(a.guided);
   const unit = a.capacity_unit || "units";
   const low = gw * perLow, high = gw * perHigh;
   const coversLow = perHigh ? guided / perHigh : 0, coversHigh = perLow ? guided / perLow : 0;
   const max = niceMax(Math.max(high, guided, 1) * 1.05);
   const W = 640, L = 150, R = 24, x = v => L + (W - L - R) * v / max;
+  const pl = lang() === "pl";
+  const bnRange = (lo, hi) => pl ? lo + "–" + hi + " mld $" : "$" + lo + "–" + hi + "B";
   const rows = [
-    { label: "Guided", sub: a.guided_label || "company guidance", from: 0, to: guided, cls: "g-guided", text: "$" + guided + "B" },
-    { label: gw + " " + unit + " × content", sub: "$" + perLow + "–" + perHigh + "B per " + unit, from: low, to: high, cls: "g-implied", text: "$" + low + "–" + high + "B" },
+    { label: pl ? "Prognoza" : "Guided", sub: a.guided_label || say("company guidance"), from: 0, to: guided, cls: "g-guided", text: bn(guided, 0) },
+    { label: gw + " " + unit + (pl ? " × zawartość" : " × content"), sub: bnRange(perLow, perHigh) + (pl ? " na " : " per ") + unit,
+      from: low, to: high, cls: "g-implied", text: bnRange(low, high) },
   ];
-  let svg = '<svg class="chart" viewBox="0 0 ' + W + ' 150" role="img" aria-label="Guided revenue compared with the capacity management described">';
+  let svg = '<svg class="chart" viewBox="0 0 ' + W + ' 150" role="img" aria-label="' +
+    (pl ? "Prognoza przychodu wobec mocy opisanej przez zarząd" : "Guided revenue compared with the capacity management described") + '">';
   svg += '<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="6" class="hatch-line"/></pattern></defs>';
   for (let i = 0; i <= 4; i++) {
     const v = max * i / 4;
-    svg += '<line class="grid" x1="' + x(v) + '" x2="' + x(v) + '" y1="10" y2="112"/><text class="axis" x="' + x(v) + '" y="128" text-anchor="middle">$' + v.toFixed(0) + "B</text>";
+    svg += '<line class="grid" x1="' + x(v) + '" x2="' + x(v) + '" y1="10" y2="112"/><text class="axis" x="' + x(v) + '" y="128" text-anchor="middle">' + bn(v, 0) + "</text>";
   }
   rows.forEach((r, i) => {
     const y = 20 + i * 48;
@@ -231,14 +501,19 @@ function assumptionCard(a) {
     cells += '<i class="' + cls + '" title="' + esc(unit + " " + i) + '"></i>';
   }
   return '<section class="card co-section co-insight">' +
-    '<div class="co-section-head"><span class="insight-tag">Reading between the lines</span><span class="card-title">' + esc(a.title) + "</span></div>" +
+    '<div class="co-section-head"><span class="insight-tag">' + say("Reading between the lines") + '</span><span class="card-title">' + esc(a.title) + "</span></div>" +
     '<div class="insight-body"><div>' + svg +
-      '<div class="gw-strip" style="grid-template-columns:repeat(' + Math.max(count, 1) + ',1fr)" aria-label="' + esc("Capacity (" + unit + ") covered by guidance") + '">' + cells + "</div>" +
-      '<div class="gw-key"><span><i class="on"></i>' + esc("paid for by guidance at $" + perHigh + "B/" + unit + " (≈" + Math.floor(coversLow) + " " + unit + ")") +
-      '</span><span><i class="half"></i>' + esc("at $" + perLow + "B/" + unit + " (≈" + Math.round(coversHigh) + " " + unit + ")") +
-      "</span><span><i></i>line of sight, not in guidance</span></div></div>" +
+      '<div class="gw-strip" style="grid-template-columns:repeat(' + Math.max(count, 1) + ',1fr)" aria-label="' +
+        esc(pl ? "Moc (" + unit + ") pokryta prognozą" : "Capacity (" + unit + ") covered by guidance") + '">' + cells + "</div>" +
+      '<div class="gw-key"><span><i class="on"></i>' + esc(pl
+        ? "pokryte prognozą przy " + perHigh + " mld $/" + unit + " (≈" + Math.floor(coversLow) + " " + unit + ")"
+        : "paid for by guidance at $" + perHigh + "B/" + unit + " (≈" + Math.floor(coversLow) + " " + unit + ")") +
+      '</span><span><i class="half"></i>' + esc(pl
+        ? "przy " + perLow + " mld $/" + unit + " (≈" + Math.round(coversHigh) + " " + unit + ")"
+        : "at $" + perLow + "B/" + unit + " (≈" + Math.round(coversHigh) + " " + unit + ")") +
+      "</span><span><i></i>" + (pl ? "widoczne dla zarządu, poza prognozą" : "line of sight, not in guidance") + "</span></div></div>" +
     '<p class="co-lede">' + esc(a.text) + "</p></div>" +
-    '<p class="co-source">Source: ' + esc(a.source) + "</p></section>";
+    '<p class="co-source">' + say("Source") + ": " + esc(a.source) + "</p></section>";
 }
 
 function scorecard(s) {
@@ -246,15 +521,16 @@ function scorecard(s) {
     if (l.ratio !== undefined) {
       const ratio = num(l.ratio), bench = num(l.benchmark);
       const scale = Math.max(bench * 1.2, ratio * 1.2) || 1;
-      return '<div class="layer"><div class="layer-top"><b>' + esc(l.id) + " · " + esc(l.name) + '</b><span class="num">' + ratio.toFixed(2) +
+      return '<div class="layer"><div class="layer-top"><b>' + esc(l.id) + " · " + esc(l.name) + '</b><span class="num">' + dec(ratio, 2) +
         '</span></div><div class="layer-what">' + esc(l.what) + "</div>" +
         '<div class="ratio-track"><i class="ratio-good" style="width:' + (bench / scale * 100) + '%"></i>' +
         '<span class="ratio-mark" style="left:' + (ratio / scale * 100) + '%" title="' + ratio + '"></span>' +
-        '<span class="ratio-bench" style="left:' + (bench / scale * 100) + '%">benchmark ' + bench + "</span></div></div>";
+        '<span class="ratio-bench" style="left:' + (bench / scale * 100) + '%">' + say("benchmark") + " " + dec(bench, 2) + "</span></div></div>";
     }
     const score = num(l.score), max = num(l.max);
     const share = max ? Math.max(0, Math.min(score / max, 1)) : 0;
-    return '<div class="layer"><div class="layer-top"><b>' + esc(l.id) + " · " + esc(l.name) + '</b><span class="num">' + score + " / " + max +
+    const plain = v => lang() === "pl" ? String(v).replace(".", ",") : String(v);
+    return '<div class="layer"><div class="layer-top"><b>' + esc(l.id) + " · " + esc(l.name) + '</b><span class="num">' + plain(score) + " / " + plain(max) +
       '</span></div><div class="layer-what">' + esc(l.what) + "</div>" +
       '<div class="layer-track"><i class="' + (share >= 0.85 ? "ok" : share >= 0.6 ? "mid" : "low") + '" style="width:' + (share * 100) + '%"></i></div></div>';
   }).join("") + "</div>";
@@ -265,14 +541,17 @@ function scorecard(s) {
 function invalidationChecklist(rows, asOf) {
   if (!rows.length) return "";
   const hit = rows.filter(r => r.triggered === true).length;
-  const summary = hit ? hit + " of " + rows.length + " triggered as of " + asOf + "." : "None triggered as of " + asOf + ".";
-  return '<div class="co-subhead">It stops being true if…</div>' +
+  const summary = lang() === "pl"
+    ? (hit ? "Spełnione " + hit + " z " + rows.length + " na dzień " + asOf + "." : "Żaden niespełniony na dzień " + asOf + ".")
+    : (hit ? hit + " of " + rows.length + " triggered as of " + asOf + "." : "None triggered as of " + asOf + ".");
+  return '<div class="co-subhead">' + say("It stops being true if…") + "</div>" +
     '<ul class="inval-list">' + rows.map(r => {
       const on = r.triggered === true;
       return '<li class="inval-item' + (on ? " triggered" : "") + '">' +
-        '<span class="inval-box" role="img" aria-label="' + (on ? "triggered" : "not triggered") + '">' + (on ? "✓" : "") + "</span>" +
-        '<div class="inval-text"><div>' + esc(r.condition) + '</div><div class="hint">Check: ' + esc(r.where) + "</div></div>" +
-        '<span class="inval-effect"><span class="hint">thesis</span> ' + statusBadge(r.effect, r.effect) + "</span></li>";
+        '<span class="inval-box" role="img" aria-label="' + say(on ? "triggered" : "not triggered") + '">' + (on ? "✓" : "") + "</span>" +
+        '<div class="inval-text"><div>' + esc(r.condition) + '</div><div class="hint">' + say("Check") + ": " + esc(r.where) + "</div>" +
+          (r.now ? '<div class="inval-now"><b>' + say("Now") + ":</b> " + esc(r.now) + "</div>" : "") + "</div>" +
+        '<span class="inval-effect"><span class="hint">' + say("thesis") + "</span> " + statusBadge(r.effect, say(r.effect)) + "</span></li>";
     }).join("") + "</ul>" +
     '<p class="inval-summary">' + esc(summary) + "</p>";
 }
@@ -287,20 +566,20 @@ function riskCard(r) {
 function disputes(list) {
   if (!list.length) return "";
   const reading = (r, tag) => '<div class="reading"><span class="reading-tag">' + tag + "</span><b>" + esc(r && r.label) + "</b><p>" + esc(r && r.text) + "</p></div>";
-  return '<div class="co-subhead disputes-head">Open disputes — two readings of the same facts</div><div class="disputes">' +
+  return '<div class="co-subhead disputes-head">' + say("Open disputes — two readings of the same facts") + '</div><div class="disputes">' +
     list.map(d => '<div class="dispute"><div class="dispute-q">' + esc(d.question) + "</div>" +
-      '<div class="readings">' + reading(d.reading_a, "Reading A") + reading(d.reading_b, "Reading B") + "</div>" +
-      (d.unknown ? '<p class="dispute-unknown"><span>What is not known</span> ' + esc(d.unknown) + "</p>" : "") + "</div>").join("") +
+      '<div class="readings">' + reading(d.reading_a, say("Reading A")) + reading(d.reading_b, say("Reading B")) + "</div>" +
+      (d.unknown ? '<p class="dispute-unknown"><span>' + say("What is not known") + "</span> " + esc(d.unknown) + "</p>" : "") + "</div>").join("") +
     "</div>";
 }
 
 function callCard(c) {
   const quotes = c.quotes || [];
-  return section("Earnings call — " + c.quarter, "held " + c.date + " · what was said, in short",
+  return section(say("Earnings call") + " — " + c.quarter, say("held") + " " + c.date + " · " + say("what was said, in short"),
     '<div class="call"><ol class="takeaways">' + (c.takeaways || []).map(t => "<li>" + esc(t) + "</li>").join("") + "</ol>" +
     (quotes.length ? '<div class="call-quotes">' + quotes.map(q =>
       '<blockquote class="call-quote">“' + esc(q.text) + '”<cite>' + esc(q.who) + "</cite></blockquote>").join("") + "</div>" : "") +
-    "</div>");
+    "</div>" + (c.source ? '<p class="co-source">' + say("Source") + ": " + esc(c.source) + "</p>" : ""));
 }
 
 /* ---------------------------------------------------------------- charts */
@@ -336,13 +615,13 @@ function quarterlyChart(c) {
   pts.forEach((p, i) => {
     const cx = L + step * i + step / 2, x0 = cx - bw / 2;
     const cls = p.guidance ? "bar forecast" : p.computed ? "bar computed" : "bar";
-    const tip = p.q + ": " + billions(p.rev) + (p.gm !== null ? " · gross margin " + p.gm + "%" : "") +
-      (p.guidance ? " · company guidance" : p.computed ? " · computed: year minus three quarters" : "");
+    const tip = p.q + ": " + billions(p.rev) + (p.gm !== null ? " · " + say("gross margin") + " " + dec(p.gm, 1) + "%" : "") +
+      (p.guidance ? " · " + say("company guidance") : p.computed ? " · " + say("computed: year minus three quarters") : "");
     s += '<rect class="' + cls + '" x="' + x0 + '" y="' + y(p.rev) + '" width="' + bw + '" height="' + (y(0) - y(p.rev)) + '" rx="3"><title>' + esc(tip) + "</title></rect>";
     // The last two bars get their figure: above a guidance bar (it has no dot
     // to collide with), inside a reported one (the margin line runs above it).
     if (i >= pts.length - 2) s += p.guidance
-      ? '<text class="val" x="' + cx + '" y="' + (y(p.rev) - 7) + '" text-anchor="middle">' + billions(p.rev) + " guided</text>"
+      ? '<text class="val" x="' + cx + '" y="' + (y(p.rev) - 7) + '" text-anchor="middle">' + billions(p.rev) + " " + say("guidance") + "</text>"
       : '<text class="inbar" x="' + cx + '" y="' + (y(p.rev) + 18) + '" text-anchor="middle">' + billions(p.rev) + "</text>";
     const [q, year] = p.q.split(" ");
     s += '<text class="axis" x="' + cx + '" y="' + (H - B + 16) + '" text-anchor="middle">' + esc(q) + "</text>";
@@ -355,11 +634,11 @@ function quarterlyChart(c) {
   pts.forEach((p, i) => {
     if (p.gm === null) return;
     const cx = L + step * i + step / 2;
-    s += '<circle class="gm-dot" cx="' + cx + '" cy="' + yMargin(p.gm) + '" r="3.5"><title>' + esc(p.q + ": gross margin " + p.gm + "%") + "</title></circle>";
+    s += '<circle class="gm-dot" cx="' + cx + '" cy="' + yMargin(p.gm) + '" r="3.5"><title>' + esc(p.q + ": " + say("gross margin") + " " + dec(p.gm, 1) + "%") + "</title></circle>";
   });
   s += "</svg>" +
-    '<div class="chart-key"><span><i class="k-bar"></i>revenue</span><span><i class="k-computed"></i>computed Q4</span>' +
-    '<span><i class="k-forecast"></i>guidance</span><span><i class="k-line"></i>gross margin, right axis</span></div>';
+    '<div class="chart-key"><span><i class="k-bar"></i>' + say("revenue") + '</span><span><i class="k-computed"></i>' + say("computed Q4") + "</span>" +
+    '<span><i class="k-forecast"></i>' + say("guidance") + '</span><span><i class="k-line"></i>' + say("gross margin, right axis") + "</span></div>";
   return s;
 }
 
@@ -396,6 +675,7 @@ function annualChart(c) {
   const pts = (c.points || []).map(p => ({ year: String(p.year || ""), value: num(p.value), forecast: p.forecast === true,
                                            low: numOrNull(p.low), high: numOrNull(p.high) }));
   if (!pts.length) return "";
+  const forecastLabel = String(c.forecast_label || "consensus");
   const W = 520, H = 250, L = 44, R = 12, T = 22, B = 30;
   const ymax = niceMax(Math.max(...pts.map(p => p.high || p.value)) * 1.05);
   const step = (W - L - R) / pts.length, bw = step * 0.6;
@@ -403,13 +683,14 @@ function annualChart(c) {
   let s = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(c.title) + '">';
   for (let i = 0; i <= 4; i++) {
     const v = ymax * i / 4;
-    s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="axis" x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">$' + v.toFixed(0) + "B</text>";
+    s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="axis" x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + bn(v, 0) + "</text>";
   }
   pts.forEach((p, i) => {
     const cx = L + step * i + step / 2, x0 = cx - bw / 2;
     const range = p.low !== null && p.high !== null;
     s += '<rect class="' + (p.forecast ? "bar forecast" : "bar") + '" x="' + x0 + '" y="' + y(p.value) + '" width="' + bw + '" height="' + (y(0) - y(p.value)) + '" rx="3"><title>' +
-      esc(p.year + ": $" + p.value + "B" + (p.forecast ? " (consensus)" : "") + (range ? " · range $" + p.low + "–" + p.high + "B" : "")) + "</title></rect>";
+      esc(p.year + ": " + bn(p.value, 2) + (p.forecast ? " (" + forecastLabel + ")" : "") +
+        (range ? " · " + say("range") + " " + bn(p.low, 1) + "–" + bn(p.high, 1) : "")) + "</title></rect>";
     if (range) {
       s += '<line class="whisker" x1="' + cx + '" x2="' + cx + '" y1="' + y(p.high) + '" y2="' + y(p.low) + '"/>' +
         '<line class="whisker" x1="' + (cx - 7) + '" x2="' + (cx + 7) + '" y1="' + y(p.high) + '" y2="' + y(p.high) + '"/>' +
@@ -418,11 +699,12 @@ function annualChart(c) {
     s += '<text class="val" x="' + cx + '" y="' + (y(range ? p.high : p.value) - 6) + '" text-anchor="middle">' + p.value.toFixed(0) + "</text>" +
       '<text class="axis" x="' + cx + '" y="' + (H - B + 17) + '" text-anchor="middle">' + esc(p.year) + "</text>";
   });
-  return s + "</svg>" + '<div class="chart-key"><span><i class="k-bar"></i>reported</span><span><i class="k-forecast"></i>consensus</span><span><i class="k-whisker"></i>low–high forecast</span></div>';
+  return s + "</svg>" + '<div class="chart-key"><span><i class="k-bar"></i>' + say("reported") + '</span><span><i class="k-forecast"></i>' + esc(forecastLabel) + "</span>" +
+    (pts.some(p => p.low !== null && p.high !== null) ? '<span><i class="k-whisker"></i>' + say("low–high forecast") + "</span>" : "") + "</div>";
 }
 
 function simpleBars(c, key, label, opts) {
-  const pts = (c.points || []).map(p => ({ name: String(p[key] === undefined ? "" : p[key]), value: num(p.value) }));
+  const pts = (c.points || []).map(p => ({ name: String(p[key] === undefined ? "" : p[key]), value: num(p.value), forecast: p.forecast === true }));
   if (!pts.length) return "";
   const W = 520, H = 220, L = 12, R = 12, T = 24, B = 30;
   const ymax = niceMax(Math.max(...pts.map(p => p.value)) * 1.05);
@@ -433,7 +715,7 @@ function simpleBars(c, key, label, opts) {
   s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
   pts.forEach((p, i) => {
     const cx = L + step * i + step / 2;
-    let cls = "bar" + (opts.tone ? " " + opts.tone : "");
+    let cls = "bar" + (opts.tone ? " " + opts.tone : "") + (p.forecast ? " forecast" : "");
     if (opts.highlightLast && i === pts.length - 1) cls += " hl";
     if (opts.dip && p.value === minV) cls += " dip";
     s += '<rect class="' + cls + '" x="' + (cx - bw / 2) + '" y="' + y(p.value) + '" width="' + bw + '" height="' + Math.max(0, y(0) - y(p.value)) + '" rx="3"><title>' +

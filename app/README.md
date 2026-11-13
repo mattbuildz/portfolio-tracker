@@ -21,8 +21,9 @@ donut, drift digest and stacked-pair table, in the same palette. Four tabs:
 - **Transactions** — the ledger. Every buy, sell and split, newest first, with
   what each sale realised. Striking a row recomputes everything after it.
 
-A fifth tab, **Company**, appears once you open one company from its row — see
-[The company view](#the-company-view).
+A **Watchlist** tab appears when a research folder is configured — see
+[The watchlist](#the-watchlist). A **Company** tab appears once you open one
+company from its row — see [The company view](#the-company-view).
 
 Every column heading in all three tables sorts. One click takes the order you
 want first — largest number, or A first for text — a second reverses it, and a
@@ -238,6 +239,64 @@ three parts:
   or by a research workflow, so every string from it is escaped before it
   reaches the page. Charts are plain SVG drawn in the page, nothing fetched.
 - **Earnings-call transcripts** — for any ticker, profile or not.
+
+A company that has a research folder (below) also gets **Full analysis ↗** in
+the header, opening its full analysis in a new browser tab, and its
+`profil.json` there takes precedence over `companies/<TICKER>.json`.
+
+### Report and Sources
+
+When a profile has an article (`report`) or lists its sources (`sources`), the company view gets
+tabs: **Overview** (the cards above), **Report** and **Sources**. A profile with neither looks as
+it always did.
+
+- **Report** — the article: a short version first ("Gist", with its reading time), then sections
+  under a table of contents, each a headline that states its point. A section can carry paragraphs,
+  lists, KPI tiles and any of the profile's charts. In the text `[c7]` is a **footnote**: a number
+  in a small badge that opens a card with the **verbatim quote in its original language**, where in
+  the document it stands, the source with its trust label (A–D), "Open source ↗" and "Show in
+  sources". `[g:backlog]` is a **term** with a dotted underline and a definition on click.
+- **Sources** — in four groups: company and regulator documents, analysts and press, your own
+  notes, and *read, not cited*. The last is derived: a source no footnote points at lands there,
+  so the group cannot drift from the text. Each source says which footnotes cite it, and the
+  number jumps back to the first mention. A profile without a report gets the first three groups.
+
+Footnote numbers are not stored. They are given in order of first appearance, so adding or dropping
+a source never leaves a gap. An id with no citation behind it shows as a visible `[?]` rather than
+a wrong number. Everything from the profile is escaped, and only `http(s)` links are followed.
+
+The shape of `report`, `citations`, `glossary` and `sources` is written down where it is produced,
+in the research skill's `SKILL.md` (step 9a), and checked by its `weryfikuj_cytaty.py`. The
+counting and grouping live in `static/report.js` and are tested without a browser:
+`node scripts/test_report.js`.
+
+## The watchlist
+
+Companies you have researched but do not hold. Nothing on the tab is typed:
+the list is read from a **research folder** — notes kept outside this app,
+one subfolder per company named by its ticker (`AVGO/`, `CLS/`), each with an
+`index.html` full analysis and optionally a `profil.json` short profile in the
+shape of the demo's `AVGO.json`. `app/vault.py` reads it; the app never writes
+there.
+
+A researched company the active portfolio holds no shares of is on the
+watchlist. Writing an analysis puts a company there; buying it moves it to
+Overview; selling out of it brings it back. **Hide** is the only thing stored
+(`watch_hidden` in `portfolios.json`), for a company looked at and set aside;
+**Put back** undoes it.
+
+Each row shows the last price (watched companies are priced with the holdings,
+on start and on **Fetch prices**), the thesis status and next review from
+`profil.json` when there is one, and the newest dated folder of the analysis
+(`2026-10-28-wyniki-q3/`) as when it was last looked at.
+
+**Full analysis ↗** serves that company's pages read-only under
+`/vault/<TICKER>/`, confined to its own folder: no path, `..` or symlink
+reaches anything else, and only page file types are served.
+
+Where the folder is: `PORTFOLIO_VAULT_DIR`, or the first line of
+`vault-path.txt` in the data folder. Neither set — no tab, and the app looks
+as it did. A demo portfolio never reads it.
 
 ### Transcripts
 

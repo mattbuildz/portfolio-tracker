@@ -147,6 +147,8 @@ def new_transaction(fields: dict) -> dict:
         tx["shares"] = float(fields.get("shares") or 0)
         tx["price"] = float(fields.get("price") or 0)
         tx["fee"] = float(fields.get("fee") or 0)
+        if kind == "sell" and fields.get("basis"):
+            tx["basis"] = float(fields["basis"])    # open price of the lot a broker statement closed
     return tx
 
 
@@ -332,6 +334,23 @@ def bond_specs(state: dict) -> dict[str, dict]:
             if isinstance(spec, dict) and ticker not in specs:
                 specs[ticker] = spec
     return specs
+
+
+def watch_hidden(state: dict) -> list[str]:
+    """Researched companies taken off the watchlist by hand (app/vault.py).
+
+    Across all portfolios, like the research folder it filters: a company set
+    aside is set aside whichever portfolio is open.
+    """
+    return sorted({str(t).strip().upper() for t in state.get("watch_hidden") or [] if str(t).strip()})
+
+
+def set_watch_hidden(state: dict, ticker: str, hidden: bool) -> None:
+    ticker = ticker.strip().upper()
+    if not TICKER.fullmatch(ticker):
+        raise ValueError(f"not a ticker: {ticker!r}")
+    keep = set(watch_hidden(state)) - {ticker}
+    state["watch_hidden"] = sorted(keep | ({ticker} if hidden else set()))
 
 
 def all_tickers(state: dict) -> list[str]:

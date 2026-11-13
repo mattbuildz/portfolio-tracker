@@ -1336,6 +1336,7 @@ function render(opts) {
   refreshTargets(state);
   renderPreview(false);
   if (typeof afterRender === "function") afterRender(state);   // company.js
+  if (typeof renderWatchlist === "function") renderWatchlist();   // watchlist.js
   if (typeof refreshPerformance === "function") refreshPerformance();   // performance.js
 }
 
