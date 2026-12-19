@@ -766,6 +766,7 @@
       <button role="tab" id="tab-tx" aria-controls="panel-tx" aria-selected="false">Transactions<span class="tab-count" id="tab-tx-count">0</span></button>
       <button role="tab" id="tab-performance" aria-controls="panel-performance" aria-selected="false">Performance</button>
       <button role="tab" id="tab-watch" aria-controls="panel-watch" aria-selected="false" hidden>Watchlist<span class="tab-count" id="tab-watch-count">0</span></button>
+      <button role="tab" id="tab-cal" aria-controls="panel-cal" aria-selected="false" hidden>Calendar</button>
       <button role="tab" id="tab-company" aria-controls="panel-company" aria-selected="false" hidden>Company<span class="tab-count" id="tab-company-ticker"></span></button>
     </div>
   </section>
@@ -892,16 +893,16 @@
           <span class="hint" id="positions-hint">sorted by absolute drift — the largest gap from target weight first</span>
         </div>
         <div class="table-scroll">
-          <table class="positions">
+          <table class="positions cards">
             <thead>
               <tr>
                 <th aria-hidden="true"></th>
                 <th scope="col" data-sort="positions" data-key="name">Holding</th>
+                <th scope="col" data-sort="positions" data-key="pl">Unrealised profit</th>
                 <th scope="col" data-sort="positions" data-key="shares">Shares</th>
                 <th scope="col" data-sort="positions" data-key="avg">Avg price</th>
                 <th scope="col" data-sort="positions" data-key="price">Price</th>
                 <th scope="col" data-sort="positions" data-key="value">Current value</th>
-                <th scope="col" data-sort="positions" data-key="pl">Unrealised profit</th>
                 <th scope="col" data-sort="positions" data-key="weight">Weight</th>
                 <th scope="col" data-sort="positions" data-key="drift">Drift</th>
               </tr>
@@ -1136,6 +1137,29 @@
     </section>
   </div>
 
+  <!-- ============================ CALENDAR ============================ -->
+  <div role="tabpanel" id="panel-cal" aria-labelledby="tab-cal" hidden>
+    <section class="card" aria-labelledby="cal-label">
+      <div class="card-head">
+        <span class="card-title" id="cal-label">Earnings calendar</span>
+        <span class="hint">the next report of every researched company, held or watched — the date comes from its profile</span>
+      </div>
+      <div class="cal-bar">
+        <button type="button" class="btn" id="cal-prev" aria-label="Previous">‹</button>
+        <button type="button" class="btn" id="cal-today">Today</button>
+        <button type="button" class="btn" id="cal-next" aria-label="Next">›</button>
+        <span class="cal-title" id="cal-title" aria-live="polite"></span>
+        <div class="demo-toggle" id="cal-views" role="group" aria-label="Calendar view">
+          <button type="button" data-view="day" aria-pressed="false">Day</button>
+          <button type="button" data-view="week" class="active" aria-pressed="true">Week</button>
+          <button type="button" data-view="month" aria-pressed="false">Month</button>
+        </div>
+      </div>
+      <div id="cal-grid" class="cal-grid week"></div>
+      <p class="filenote" id="cal-note"></p>
+    </section>
+  </div>
+
   <!-- ============================= COMPANY ============================ -->
   <div role="tabpanel" id="panel-company" aria-labelledby="tab-company" hidden></div>
 
@@ -1318,6 +1342,7 @@
 <script src="/report.js"></script>
 <script src="/performance.js"></script>
 <script src="/watchlist.js"></script>
+<script src="/calendar.js"></script>
 <script>
   document.getElementById("theme-toggle").addEventListener("click", function () {
     var root = document.documentElement;

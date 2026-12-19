@@ -60,7 +60,21 @@ const PROFILE_LABELS = {
     "gross margin": "marża brutto", "company guidance": "prognoza spółki",
     "computed: year minus three quarters": "wyliczony: rok minus trzy kwartały", "range": "zakres",
     "low–high forecast": "rozpiętość prognoz",
-    "Overview": "Przegląd", "Report": "Raport", "Sources": "Źródła", "Gist": "Sedno", "min read": "min czytania",
+    "Overview": "Przegląd", "Outlook": "Przyszłość",
+    "Business": "Biznes", "what it does and sells today": "co robi i co sprzedaje dziś", "Segments": "Segmenty",
+    "Customers": "Klienci", "Moat": "Przewaga", "Competitors": "Konkurenci", "Partners": "Partnerzy",
+    "Management": "Zarząd", "who runs it and whether they deliver": "kto rządzi i czy dowozi",
+    "Shareholders and backlog": "Akcjonariusze i backlog", "capital returns, dilution, order book": "zwrot kapitału, rozwodnienie, portfel zamówień",
+    "What it does for shareholders": "Co robi dla akcjonariuszy", "Backlog and order visibility": "Backlog i widoczność zamówień",
+    "Track record": "Wyniki w latach", "does it hold up over the years": "czy trzyma się latami",
+    "Financials": "Finanse", "cash, debt, dilution": "gotówka, dług, rozwodnienie",
+    "Signals": "Sygnały", "competition and what the market may misread": "konkurencja i co rynek może źle czytać",
+    "signal:roadmap": "Zapowiedź zarządu", "signal:competitor": "Konkurencja", "signal:misread": "Co rynek może źle czytać",
+    "Consensus for the coming years": "Konsensus na kolejne lata", "Market and demand": "Rynek i popyt",
+    "what demand for the product rests on": "na czym stoi popyt na produkt", "How the company is changing": "Jak firma się zmienia",
+    "new products, new markets, management's roadmap": "nowe produkty, nowe rynki, zapowiedzi zarządu",
+    "Acquisitions": "Przejęcia", "what it bought and why": "co kupiła i po co", "why": "Po co", "what shows so far": "Co już widać",
+    "Report": "Raport", "Sources": "Źródła", "Gist": "Sedno", "min read": "min czytania",
     "In this report": "W tym raporcie", "No report yet": "Brak raportu",
     "The report is written with the full analysis.": "Raport powstaje razem z pełną analizą.",
     "Company and regulator documents": "Dokumenty spółki i regulatora", "Analysts and press": "Analitycy i prasa",
@@ -154,8 +168,28 @@ function renderCompany() {
 function companyTabs() {
   const tabs = [["overview", "Overview"]];
   if (PROFILE && PROFILE.report && (PROFILE.report.sections || []).length) tabs.push(["report", "Report"]);
+  if (hasOutlook(PROFILE)) tabs.splice(1, 0, ["outlook", "Outlook"]);
   if (PROFILE && Array.isArray(PROFILE.sources) && PROFILE.sources.length) tabs.push(["sources", "Sources"]);
   return tabs;
+}
+
+/* The Outlook tab is what the price rests on: guidance, consensus for the coming
+   years, the market and demand, how the company is changing, what it bought and
+   why, what the consensus requires and the next checkpoint. The Overview keeps
+   how the company works today. */
+const hasOutlook = p => !!(p && (p.forward || p.guidance_track || p.hidden_assumption ||
+  (p.signals || []).some(s => s.kind === "roadmap")));
+
+function outlookSections(p) {
+  const n = p.glance && p.glance.next;
+  const next = n || (p.status && p.status.next_checkpoint) ? section(say("Next checkpoint"), n ? n.date : "",
+    (n ? "<p>" + esc(n.event) + "</p>" : "") +
+    (n && (n.watch || []).length ? '<ul class="glance-watch">' + n.watch.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>" : "") +
+    (!n ? "<p>" + esc(p.status.next_checkpoint) + "</p>" : ""), "glance-next") : "";
+  const f = p.forward || {};
+  return (p.forward ? forwardView(f) : "") + forwardExtras(f, p) +
+    (p.hidden_assumption ? assumptionCard(p.hidden_assumption) : "") +
+    (p.guidance_track ? guidanceTrack(p.guidance_track) : "") + next;
 }
 
 function setCompanyTab(name) {
@@ -180,6 +214,7 @@ function renderCompanyBody() {
   closePop();
   if (COMPANY_TAB === "report") body.innerHTML = renderReport(PROFILE);
   else if (COMPANY_TAB === "sources") body.innerHTML = renderSources(PROFILE);
+  else if (COMPANY_TAB === "outlook") body.innerHTML = outlookSections(PROFILE);
   else {
     body.innerHTML = (PROFILE === undefined ? "" : PROFILE ? profileSections(PROFILE) : noProfile()) +
       '<section class="card co-section" id="co-transcript"></section>';
@@ -298,17 +333,115 @@ function profileSections(p) {
     section(say("Thesis"), say("why hold it") + (p.status && p.status.reviewed ? " · " + say("reviewed") + " " + p.status.reviewed : ""),
       '<p class="co-lede">' + esc(thesis.summary) + '</p><div class="pillars">' + pillars + "</div>" +
       (p.status && p.status.next_checkpoint ? '<div class="checkpoint"><span>' + say("Next checkpoint") + "</span> " + esc(p.status.next_checkpoint) + "</div>" : "")) +
-    (p.hidden_assumption ? assumptionCard(p.hidden_assumption) : "") +
-    (p.guidance_track ? guidanceTrack(p.guidance_track) : "") +
+    (p.business ? businessSection(p.business) : "") +
+    (p.management ? managementSection(p.management) : "") +
+    shareholdersSection(p) +
+    (p.track_record ? section(p.track_record.title || say("Track record"), say("does it hold up over the years"), dataTable(p.track_record)) : "") +
     '<div class="co-grid">' + CHART_KEYS.map(k => chartHtml(p, k)).join("") + "</div>" +
+    (p.financials ? financialsSection(p.financials) : "") +
     (p.scorecard ? section(say("Scorecard"), p.scorecard.method, scorecard(p.scorecard)) : "") +
     section(say("What has to stay true"), say("the conditions the thesis rests on"),
       '<div class="reqs">' + requires + "</div>" + invalidationChecklist(p.invalidation || [], p.as_of)) +
     section(say("Risks"), say("what could make this wrong"),
       '<div class="risks">' + (p.risks || []).map(riskCard).join("") + "</div>" + disputes(p.disputes || [])) +
+    signalsSection((p.signals || []).filter(s => s.kind !== "roadmap"), say("Signals"), say("competition and what the market may misread")) +
     (p.call ? callCard(p.call) : "") +
     '<p class="co-disclaimer">' + esc(p.disclaimer || "") + " " +
       (p.sources || []).map(s => esc(s.doc) + " (" + esc(s.id) + ", " + esc(s.date) + ")").join(" · ") + "</p>";
+}
+
+/* "The market prices the future": a profile's forward-looking numbers (company
+   guidance, consensus, price-to-forward-sales, price targets) with the rule that
+   they weigh more than the trailing record. Optional `forward` block:
+   {title, principle, rows: [{label, value, context}], reading}. */
+function forwardView(f) {
+  const rows = (f.rows || []).map(r => "<div><dt>" + esc(r.label) + '</dt><dd><b class="num">' + esc(r.value) + "</b>" + esc(r.context) + "</dd></div>").join("");
+  return section(f.title || "Rynek wycenia przyszłość", f.hint || "", (f.principle ? '<p class="co-lede">' + esc(f.principle) + "</p>" : "") +
+    (rows ? '<dl class="glance-facts">' + rows + "</dl>" : "") +
+    (f.reading ? '<p class="co-note">' + esc(f.reading) + "</p>" : ""));
+}
+
+/* Small building blocks shared by the Overview and Outlook sections. */
+const factList = list => list && list.length ? '<dl class="glance-facts">' + list.map(f => "<div><dt>" + esc(f.label) +
+  '</dt><dd><b class="num">' + esc(f.value) + "</b>" + esc(f.context) + "</dd></div>").join("") + "</dl>" : "";
+const pointList = list => list && list.length ? '<div class="reqs">' + list.map(x => '<div class="req"><b>' + esc(x.title) + "</b><p>" +
+  esc(x.text) + "</p></div>").join("") + "</div>" : "";
+
+/* A year-by-year table: {columns: ["FY2025", …], rows: [{label, values: […], note}], note, source}. */
+function dataTable(t) {
+  const cols = t.columns || [];
+  const rows = (t.rows || []).map(r => "<tr><th>" + esc(r.label) + "</th>" +
+    cols.map((_, i) => '<td class="num">' + esc((r.values || [])[i]) + "</td>").join("") + "</tr>").join("");
+  const notes = (t.rows || []).filter(r => r.note).map(r => "<li><b>" + esc(r.label) + ":</b> " + esc(r.note) + "</li>").join("");
+  return (rows ? '<div class="glance-table-wrap"><table class="glance-table data-table"><thead><tr><th></th>' +
+      cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>" + rows + "</tbody></table></div>" : "") +
+    (notes ? '<ul class="data-notes">' + notes + "</ul>" : "") +
+    (t.note ? '<p class="co-note">' + esc(t.note) + "</p>" : "") +
+    (t.source ? '<p class="co-source">' + say("Source") + ": " + esc(t.source) + "</p>" : "");
+}
+
+/* What the company does and sells today: segments, customers, moat, competitors. */
+function businessSection(b) {
+  const segs = (b.segments || []).map(s => '<div class="pillar"><b>' + esc(s.name) + (s.share !== undefined && s.share !== null ? " · " + dec(s.share, 0) + "%" : "") +
+    "</b><p>" + esc(s.text) + "</p></div>").join("");
+  const c = b.customers || {};
+  const customers = c.concentration || (c.items || []).length ? '<div class="co-subhead">' + say("Customers") + "</div>" +
+    (c.concentration ? '<p class="co-note">' + esc(c.concentration) + "</p>" : "") +
+    pointList((c.items || []).map(i => ({ title: i.name + (i.share !== undefined && i.share !== null && i.share !== "" ? " · " + i.share + (typeof i.share === "number" ? "%" : "") : ""), text: i.text }))) : "";
+  const partners = (b.partners || []).length ? '<div class="co-subhead">' + say("Partners") + "</div>" +
+    pointList(b.partners.map(x => ({ title: x.name || x.title, text: x.text }))) : "";
+  return section(say("Business"), say("what it does and sells today"),
+    (b.one_liner ? '<p class="co-lede">' + esc(b.one_liner) + "</p>" : "") +
+    (segs ? '<div class="co-subhead">' + say("Segments") + '</div><div class="pillars">' + segs + "</div>" : "") +
+    customers +
+    ((b.moat || []).length ? '<div class="co-subhead">' + say("Moat") + "</div>" + pointList(b.moat) : "") +
+    ((b.competitors || []).length ? '<div class="co-subhead">' + say("Competitors") + "</div>" +
+      pointList(b.competitors.map(x => ({ title: x.name + (x.ticker ? " (" + x.ticker + ")" : ""), text: x.text }))) : "") +
+    partners);
+}
+
+/* Who runs it and whether they deliver: {ceo: {name, role, since, text}, assessment, items}. */
+function managementSection(m) {
+  const ceo = m.ceo ? '<div class="pillar mgmt-ceo"><b>' + esc(m.ceo.name) + (m.ceo.role ? " · " + esc(m.ceo.role) : "") +
+    (m.ceo.since ? " · " + say("since") + " " + esc(m.ceo.since) : "") + "</b><p>" + esc(m.ceo.text) + "</p></div>" : "";
+  return section(say("Management"), say("who runs it and whether they deliver"),
+    (m.assessment ? '<p class="co-lede">' + esc(m.assessment) + "</p>" : "") + ceo + pointList(m.items));
+}
+
+/* What the company does for shareholders, and how far ahead its orders reach. */
+function shareholdersSection(p) {
+  const sh = factList(p.shareholders), bl = factList(p.backlog);
+  if (!sh && !bl) return "";
+  const block = (title, html) => html ? '<div class="glance-block"><div class="co-subhead">' + title + "</div>" + html + "</div>" : "";
+  return section(say("Shareholders and backlog"), say("capital returns, dilution, order book"),
+    '<div class="glance-grid' + (sh && bl ? "" : " one") + '">' + block(say("What it does for shareholders"), sh) +
+    block(say("Backlog and order visibility"), bl) + "</div>");
+}
+
+function financialsSection(f) {
+  return section(say("Financials"), say("cash, debt, dilution"),
+    ((f.kpis || []).length ? '<div class="kpi-row">' + f.kpis.map(k => tile(k.label, k.value, k.sub, "kpi-soft")).join("") + "</div>" : "") +
+    pointList(f.notes));
+}
+
+/* Management roadmap goes to Outlook; competitor moves and misreads stay in Overview. */
+const signalCards = list => list.length ? '<div class="reqs">' + list.map(s => '<div class="req"><span class="signal-kind">' + esc(say("signal:" + s.kind)) +
+  "</span><b>" + esc(s.title) + "</b><p>" + esc(s.text) + "</p>" +
+  (s.date || s.source ? '<p class="co-source">' + esc([s.date, s.source, s.trust].filter(Boolean).join(" · ")) + "</p>" : "") +
+  "</div>").join("") + "</div>" : "";
+const signalsSection = (list, title, sub) => list.length ? section(title, sub, signalCards(list)) : "";
+
+/* Forward-only blocks inside `forward`: consensus by year, market, change, acquisitions. */
+function forwardExtras(f, p) {
+  const deals = (f.acquisitions || []).map(a => '<div class="req"><b>' + esc([a.name, a.date, a.price].filter(Boolean).join(" · ")) + "</b>" +
+    (a.why ? "<p><span class=\"signal-kind\">" + say("why") + "</span>" + esc(a.why) + "</p>" : "") +
+    (a.status ? "<p><span class=\"signal-kind\">" + say("what shows so far") + "</span>" + esc(a.status) + "</p>" : "") + "</div>").join("");
+  const roadmap = (p.signals || []).filter(s => s.kind === "roadmap");
+  return (f.estimates ? section(f.estimates.title || say("Consensus for the coming years"), f.estimates.subtitle || "", dataTable(f.estimates)) : "") +
+    ((f.market || []).length ? section(say("Market and demand"), say("what demand for the product rests on"), pointList(f.market)) : "") +
+    ((f.transformation || []).length || roadmap.length ? section(say("How the company is changing"), say("new products, new markets, management's roadmap"),
+      pointList(f.transformation) + signalCards(roadmap)) : "") +
+    (deals ? section(say("Acquisitions"), say("what it bought and why"), '<div class="reqs">' + deals + "</div>") : "");
 }
 
 /* -------------------------------------------------------------- sections */
@@ -710,20 +843,28 @@ function simpleBars(c, key, label, opts) {
   const pts = (c.points || []).map(p => ({ name: String(p[key] === undefined ? "" : p[key]), value: num(p.value), forecast: p.forecast === true }));
   if (!pts.length) return "";
   const W = 520, H = 220, L = 12, R = 12, T = 24, B = 30;
-  const ymax = niceMax(Math.max(...pts.map(p => p.value)) * 1.05);
+  const ymax = niceMax(Math.max(...pts.map(p => p.value), 0) * 1.05);
   const step = (W - L - R) / pts.length, bw = Math.min(step * 0.6, 70);
-  const y = v => T + (H - T - B) * (1 - v / ymax);
   const minV = Math.min(...pts.map(p => p.value));
+  // A negative quarter (-8% q/q) hangs below the zero line. The scale reserves
+  // its depth plus room for its figure, so the bar and the label stay inside
+  // the plot and never meet the category names underneath.
+  const below = minV < 0 ? -minV : 0, labelRoom = below ? 18 : 0;
+  const ppu = (H - T - B - labelRoom) / (ymax + below);
+  const y0 = T + ppu * ymax;
+  const y = v => y0 - ppu * v;
   let s = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(c.title) + '">';
-  s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+  s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y0 + '" y2="' + y0 + '"/>';
   pts.forEach((p, i) => {
     const cx = L + step * i + step / 2;
     let cls = "bar" + (opts.tone ? " " + opts.tone : "") + (p.forecast ? " forecast" : "");
     if (opts.highlightLast && i === pts.length - 1) cls += " hl";
     if (opts.dip && p.value === minV) cls += " dip";
-    s += '<rect class="' + cls + '" x="' + (cx - bw / 2) + '" y="' + y(p.value) + '" width="' + bw + '" height="' + Math.max(0, y(0) - y(p.value)) + '" rx="3"><title>' +
+    const top = p.value >= 0 ? y(p.value) : y0, h = Math.abs(y(p.value) - y0);
+    const valY = p.value >= 0 ? y(p.value) - 6 : y(p.value) + 14;
+    s += '<rect class="' + cls + '" x="' + (cx - bw / 2) + '" y="' + top + '" width="' + bw + '" height="' + h + '" rx="3"><title>' +
       esc(p.name + ": " + label(p.value)) + "</title></rect>" +
-      '<text class="val" x="' + cx + '" y="' + (y(p.value) - 6) + '" text-anchor="middle">' + esc(label(p.value)) + "</text>" +
+      '<text class="val" x="' + cx + '" y="' + valY + '" text-anchor="middle">' + esc(label(p.value)) + "</text>" +
       '<text class="axis" x="' + cx + '" y="' + (H - B + 17) + '" text-anchor="middle">' + esc(p.name) + "</text>";
   });
   return s + "</svg>";

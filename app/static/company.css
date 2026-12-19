@@ -417,3 +417,42 @@ details.rp-group > summary { cursor: pointer; }
 details.rp-group[open] > summary { margin-bottom: 8px; }
 .rp-also { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
 .rp-also .btn { padding: 3px 9px; font-size: 11.5px; text-decoration: none; }
+
+/* Overview / Outlook blocks: business, management, shareholders, track record, signals */
+.signal-kind { display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--blue-ink); margin: 0 8px 3px 0; }
+.req p + p { margin-top: 6px; }
+.mgmt-ceo { margin-bottom: 14px; }
+.data-table td.num { white-space: nowrap; }
+.data-table td.num { text-align: right; }
+.data-table tbody th { min-width: 140px; }
+.data-notes { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 11.5px; line-height: 1.45; color: var(--faint); }
+.data-notes b { color: var(--muted); font-weight: 600; }
+.co-section .kpi-row { margin-bottom: 16px; }
+
+/* Calendar tab (calendar.js): day, week and month views of the earnings dates. */
+.cal-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px 24px; }
+.cal-bar .btn { padding: 6px 13px; font-size: 13px; }
+.cal-title { font-weight: 700; color: var(--ink); margin-left: 8px; }
+.cal-bar .demo-toggle { margin-left: auto; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line-soft); }
+.cal-grid.day { grid-template-columns: 1fr; }
+.cal-dow { padding: 8px 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); box-shadow: 0 1px 0 var(--line-soft); }
+.cal-cell { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 8px; box-shadow: 1px 0 0 var(--line-soft), 0 1px 0 var(--line-soft); }
+.week .cal-cell { min-height: 240px; }
+.month .cal-cell { min-height: 100px; }
+.day .cal-cell { min-height: 180px; }
+.cal-cell.other { background: var(--sunken); }
+.cal-cell.other .cal-date { color: var(--faint); }
+.cal-date { align-self: flex-start; border: 0; background: none; padding: 2px 8px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.cal-date:hover { background: var(--blue-wash); color: var(--blue-ink); }
+.cal-cell.today .cal-date { background: var(--blue); color: #fff; }
+.cal-ev { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 6px 8px; border: 1px solid var(--teal); border-left-width: 4px; border-radius: 6px; background: var(--card); font: inherit; font-size: 12px; text-align: left; color: var(--body); }
+.cal-ev.est { border-style: dashed; border-color: var(--muted); }
+.cal-ev:hover { background: var(--blue-wash); }
+.cal-ev b { color: var(--ink); font-family: var(--mono); font-size: 12.5px; }
+.cal-ev span:not(.badge) { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.cal-ev.past { opacity: .55; }
+@media (max-width: 760px) {
+  .cal-grid.week { grid-template-columns: 1fr; }
+  .week .cal-cell { min-height: 0; }
+}

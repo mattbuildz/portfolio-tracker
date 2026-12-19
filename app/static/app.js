@@ -657,19 +657,19 @@ function renderTable(state) {
     const barStyle = (r.d || 0) >= 0 ? "left:50%;width:" + barW + "%" : "right:50%;width:" + barW + "%";
     const barCls = (r.d || 0) >= 0 ? "d-over" : "d-under";
     const driftCell = !r.priced || r.parked
-      ? '<td class="drift-cell"><span class="num d-at">' + (r.parked ? "parked" : "—") +
+      ? '<td class="drift-cell" data-label="Drift"><span class="num d-at">' + (r.parked ? "parked" : "—") +
         '</span><div class="d-bar"></div></td>'
       : atTarget(r)
-        ? '<td class="drift-cell"><span class="num d-val d-at">at target</span><div class="d-bar"></div></td>'
-        : '<td class="drift-cell"><span class="num d-val">' + pct(r.d, 2) +
+        ? '<td class="drift-cell" data-label="Drift"><span class="num d-val d-at">at target</span><div class="d-bar"></div></td>'
+        : '<td class="drift-cell" data-label="Drift"><span class="num d-val">' + pct(r.d, 2) +
           ' pp</span><div class="d-bar"><i class="' + barCls + '" style="' + barStyle + '"></i></div></td>';
 
     const plCls = r.pl === null ? "" : (r.pl >= 0 ? "gain" : "loss");
     const plCell = r.pl === null
-      ? '<td class="num pending">—</td>'
-      : '<td class="num ' + plCls + '">' + money(r.pl, true) +
-        '<span class="sub num ' + plCls + '">' + (r.pl >= 0 ? "▲" : "▼") + " " +
-        (r.basis ? pct(r.pl / r.basis * 100, 2) : "—") + "</span></td>";
+      ? '<td class="num pending" data-label="Unrealised profit">—</td>'
+      : '<td class="num pl ' + plCls + '" data-label="Unrealised profit">' + (r.pl >= 0 ? "▲" : "▼") + " " +
+        (r.basis ? pct(r.pl / r.basis * 100, 2) : "—") +   // the percentage leads, the amount sits under it
+        '<span class="sub num ' + plCls + '">' + money(r.pl, true) + "</span></td>";
 
     const tr = document.createElement("tr");
     tr.id = "row-" + r.t;
@@ -681,13 +681,13 @@ function renderTable(state) {
         '<span class="co-text"><span class="t">' + r.name + "</span>" +
           '<span class="n">' + r.t + "</span></span>" +
       "</div></button></td>" +
-      '<td class="num">' + shares(r.s) + "</td>" +
-      '<td class="num">' + money(r.c) + '<span class="sub num">' + money(r.paid) + " paid</span></td>" +
-      '<td class="num">' + (r.priced ? money(r.price) : '<span class="pending">no price</span>') +
+      plCell +   // profit first, then shares: the order the cards read in
+      '<td class="num" data-label="Shares">' + shares(r.s) + "</td>" +
+      '<td class="num" data-label="Avg price">' + money(r.c) + '<span class="sub num">' + money(r.paid) + " paid</span></td>" +
+      '<td class="num" data-label="Price">' + (r.priced ? money(r.price) : '<span class="pending">no price</span>') +
         snapLine + "</td>" +
-      '<td class="num">' + (r.priced ? money(r.v) : "—") + "</td>" +
-      plCell +
-      '<td class="num" style="font-weight:400">' +
+      '<td class="num" data-label="Current value">' + (r.priced ? money(r.v) : "—") + "</td>" +
+      '<td class="num" data-label="Weight · target" style="font-weight:400">' +
         (r.w !== null && r.w !== undefined ? r.w.toFixed(2) + "%" : "—") +
         '<span class="sub strong num">' +
           (r.parked ? "no target" : r.target.toFixed(2) + "%") +
@@ -1337,6 +1337,7 @@ function render(opts) {
   renderPreview(false);
   if (typeof afterRender === "function") afterRender(state);   // company.js
   if (typeof renderWatchlist === "function") renderWatchlist();   // watchlist.js
+  if (typeof renderCalendar === "function") renderCalendar();     // calendar.js
   if (typeof refreshPerformance === "function") refreshPerformance();   // performance.js
 }
 

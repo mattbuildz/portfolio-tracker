@@ -144,3 +144,34 @@ table.positions.editor td { font-weight: 500; }
 .perf-tip-row i { width: 8px; height: 8px; border-radius: 2px; }
 /* follows the pointer; the script sets left, top and the side it opens on */
 .perf-wrap .donut-tip { min-width: 170px; }
+
+/* Holdings as cards (one per position, like a broker app): the table keeps its
+   markup and sorting, but each row becomes a box of labelled figures, so
+   nothing hides behind a horizontal scroll. The header is the sort bar. */
+table.positions.cards { min-width: 0; display: block; }
+.cards > thead, .cards > tbody { display: block; }
+.cards > thead > tr { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 6px 18px; border-bottom: 1px solid var(--line); }
+.cards > thead th { padding: 0; border: 0; }
+.cards > thead th[aria-hidden] { display: none; }
+.cards > thead .sort-btn { padding: 6px 8px; justify-content: flex-start !important; }
+.cards > tbody { display: grid; gap: 12px; padding: 16px 24px; }
+.cards > tbody > tr:not(.lots) {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 18px;
+  padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card);
+}
+.cards > tbody > tr:not(.lots):hover { background: var(--card); box-shadow: var(--shadow-lift); }
+.cards > tbody > tr > td { display: block; padding: 0; border: 0 !important; text-align: left; white-space: normal; font-size: 16px; }
+.cards > tbody > tr > td.rail { display: none; }
+.cards > tbody > tr > td.holding { grid-column: 1 / -1; padding: 0 84px 12px 0; border-bottom: 1px solid var(--line-soft) !important; }
+.cards > tbody > tr > td[data-label]::before {
+  content: attr(data-label); display: block; margin-bottom: 4px;
+  font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted);
+}
+.cards > tbody > tr > td > .sub { font-size: 12.5px; color: var(--muted); }
+.cards > tbody > tr > td.pl { font-size: 20px; }
+.cards > tbody > tr > td.pl > .sub { color: inherit; font-weight: 600; }
+.cards > tbody > tr.lots { display: block; margin-top: -8px; }
+.cards > tbody > tr.lots > td { padding: 0; background: none; }
+.cards .drift-cell { min-width: 0; }
+.cards > tbody > tr > td.gain { color: var(--teal); }
+.cards > tbody > tr > td.loss { color: var(--red); }

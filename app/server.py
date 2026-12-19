@@ -373,6 +373,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("report.js", "text/javascript; charset=utf-8")
         if route == "/watchlist.js":
             return self._file("watchlist.js", "text/javascript; charset=utf-8")
+        if route == "/calendar.js":
+            return self._file("calendar.js", "text/javascript; charset=utf-8")
         if route == "/performance.js":
             return self._file("performance.js", "text/javascript; charset=utf-8")
         if route == "/app.css":

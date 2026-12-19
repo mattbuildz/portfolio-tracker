@@ -30,7 +30,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (research / "BBB").mkdir()
     (research / "BBB" / "index.html").write_text("<h1>BBB</h1>", "utf-8")
     (research / "BBB" / "profil.json").write_text(json.dumps(
-        {"name": "Beta Inc.", "status": {"value": "weakened", "label": "Weakened", "next_review": "2027-01-10"}}), "utf-8")
+        {"name": "Beta Inc.", "status": {"value": "weakened", "label": "Weakened", "next_review": "2027-01-10"},
+         "earnings": {"next": "2027-01-10", "confirmed": False, "period": "Q4"}}), "utf-8")
     (research / "nauka-x").mkdir()                       # a course, not a company
     (research / "nauka-x" / "index.html").write_text("x", "utf-8")
     (research / "NOPAGE").mkdir()                        # notes without an analysis
@@ -44,7 +45,8 @@ with tempfile.TemporaryDirectory() as tmp:
     got = {c["ticker"]: c for c in vault.companies()}
     assert sorted(got) == ["AAA", "BBB"], got
     assert got["AAA"]["name"] == "Alpha Corp." and got["AAA"]["analysed"] == "2026-10-28" and got["AAA"]["events"] == 2
-    assert not got["AAA"]["has_profile"] and got["AAA"]["status"] is None
+    assert not got["AAA"]["has_profile"] and got["AAA"]["status"] is None and got["AAA"]["earnings"] is None
+    assert got["BBB"]["earnings"] == {"next": "2027-01-10", "confirmed": False, "period": "Q4"}
     assert got["BBB"]["name"] == "Beta Inc." and got["BBB"]["status"] == "weakened" and got["BBB"]["next_review"] == "2027-01-10"
     assert vault.profile("bbb")["name"] == "Beta Inc." and vault.profile("AAA") is None
 

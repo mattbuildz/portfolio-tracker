@@ -129,6 +129,7 @@ def companies() -> list[dict]:
             "status": status.get("value"),
             "status_label": status.get("label"),
             "next_review": status.get("next_review"),
+            "earnings": (prof or {}).get("earnings"),   # the calendar tab (calendar.js)
             "analysed": events[-1] if events else None,
             "events": len(events),
         })
