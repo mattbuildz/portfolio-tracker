@@ -1,0 +1,47 @@
+// Checks for the pure half of app/static/chat.js. Run: node scripts/test_chat.js
+"use strict";
+const assert = require("assert");
+const path = require("path");
+const { renderMarkdown, inline, splitLines, toolLabel } = require(path.join(__dirname, "..", "app", "static", "chat.js"));
+
+// Nothing the model writes becomes markup.
+assert.strictEqual(renderMarkdown("<script>alert(1)</script>"), "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>");
+assert.ok(!renderMarkdown("[x](javascript:alert(1))").includes("<a"));
+assert.ok(!renderMarkdown('[x](https://a.b/"onmouseover="x)').includes('"onmouseover'));
+assert.strictEqual(inline("**bold** and *it* and `a<b`"), "<strong>bold</strong> and <em>it</em> and <code>a&lt;b</code>");
+assert.strictEqual(inline("snake_case_name and 2*3*4"), "snake_case_name and 2*3*4");
+assert.ok(inline("[site](https://example.com/a?b=1&c=2)").includes('href="https://example.com/a?b=1&amp;c=2"'));
+assert.ok(inline("[site](https://example.com)").includes('rel="noopener noreferrer"'));
+
+// A scenario answer: a table, then a heading and a paragraph.
+const table = "| Spółka | Efekt | Dowód |\n|---|:-:|---|\n| AMD | zależy | zgadywanie |\n| SNOW | bez wpływu | `profil.json` |\n\n### Co by to obaliło\nMicron mówi inaczej.";
+const html = renderMarkdown(table);
+assert.ok(html.startsWith('<div class="a-table"><table><thead><tr><th>Spółka</th><th>Efekt</th><th>Dowód</th></tr></thead>'));
+assert.strictEqual((html.match(/<tr>/g) || []).length, 3);
+assert.ok(html.includes("<td>AMD</td><td>zależy</td><td>zgadywanie</td>"));
+assert.ok(html.includes("<code>profil.json</code>"));
+assert.ok(html.includes("<h4>Co by to obaliło</h4><p>Micron mówi inaczej.</p>"));
+// A table cut off mid-stream still renders what there is.
+assert.ok(renderMarkdown("| a | b |\n|---|---|\n| 1").includes("<td>1</td><td></td>"));
+
+// Lists, rules, quotes, fences (an open fence is closed by the end of the text).
+assert.strictEqual(renderMarkdown("- a\n- b"), "<ul><li>a</li><li>b</li></ul>");
+assert.strictEqual(renderMarkdown("1. a\n2) b"), "<ol><li>a</li><li>b</li></ol>");
+assert.strictEqual(renderMarkdown("a\n---\nb"), "<p>a</p><hr><p>b</p>");
+assert.strictEqual(renderMarkdown("> q"), "<blockquote><p>q</p></blockquote>");
+assert.strictEqual(renderMarkdown("```\nx<y\n```"), "<pre><code>x&lt;y</code></pre>");
+assert.strictEqual(renderMarkdown("```\nx"), "<pre><code>x</code></pre>");
+assert.strictEqual(renderMarkdown("one\ntwo\n\nthree"), "<p>one two</p><p>three</p>");
+assert.strictEqual(renderMarkdown(""), "");
+
+// Events end at a newline, whatever the chunk boundaries are.
+let got = splitLines("", '{"a":1}\n{"b"');
+assert.deepStrictEqual(got, { lines: ['{"a":1}'], rest: '{"b"' });
+got = splitLines(got.rest, ':2}\n\n');
+assert.deepStrictEqual(got, { lines: ['{"b":2}'], rest: "" });
+
+assert.strictEqual(toolLabel("WebSearch", "micron guidance"), "Searching the web: micron guidance");
+assert.strictEqual(toolLabel("Read", ""), "Reading a file…");
+assert.strictEqual(toolLabel("Mystery", ""), "Using Mystery…");
+
+console.log("test_chat.js: ok");

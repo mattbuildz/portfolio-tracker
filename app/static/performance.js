@@ -7,7 +7,7 @@
 
 const PERF_RATE = 5;          // the flat yearly-rate line, % — a "did I beat a savings account" reference
 const BOX = { W: 1000, H: 420, L: 60, R: 84, T: 14, B: 34 };
-const TEAL = "#1BC5BD", RED = "#F64E60";
+const TEAL = "#2E9E6B", RED = "#D2543D";
 let perfData = null;
 const hidden = { perf: new Set(), val: new Set(), pl: new Set() };   // legend toggles, per chart
 
@@ -139,7 +139,7 @@ function renderPerformance() {
     { key: "portfolio", label: "Your portfolio", color: "var(--blue)", width: 2.6, values: d.portfolio },
     { key: "S&P 500", label: "S&P 500", color: TEAL },
     { key: "NASDAQ 100", label: "NASDAQ 100", color: RED },
-    { key: "SMH", label: "SMH", color: "#FFA800" },
+    { key: "SMH", label: "SMH", color: "#E08A00" },
     { key: "rate", label: "Flat " + PERF_RATE + "% a year", color: "var(--muted)", dash: "5 4", values: rate },
   ].map(l => ({ ...l, values: l.values || d.benchmarks[l.key] })).filter(l => l.values);
 

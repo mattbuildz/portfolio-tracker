@@ -216,9 +216,11 @@ function renderCompanyBody() {
   else if (COMPANY_TAB === "sources") body.innerHTML = renderSources(PROFILE);
   else if (COMPANY_TAB === "outlook") body.innerHTML = outlookSections(PROFILE);
   else {
-    body.innerHTML = (PROFILE === undefined ? "" : PROFILE ? profileSections(PROFILE) : noProfile()) +
+    body.innerHTML = '<section class="card co-price" id="co-price"></section>' +
+      (PROFILE === undefined ? "" : PROFILE ? profileSections(PROFILE) : noProfile()) +
       '<section class="card co-section" id="co-transcript"></section>';
     renderTranscript();
+    if (typeof renderPrice === "function") renderPrice();                  // price.js
   }
 }
 

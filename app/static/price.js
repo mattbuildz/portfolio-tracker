@@ -1,0 +1,110 @@
+"use strict";
+
+/* Price chart on a company page: daily closes from /api/prices, with your
+   average price as a dashed line and your buys as dots. Loaded after
+   company.js, which calls renderPrice() whenever it draws a company's
+   Overview. Plain SVG. */
+
+const PR = { W: 1100, H: 260, L: 52, R: 14, T: 14, B: 26 };
+const PRICE_RANGES = [["1M", 30], ["3M", 91], ["6M", 182], ["1Y", 365], ["2Y", 9999]];
+const PRICE_CACHE = new Map();      // ticker -> {bars:[[date, close]]} | {error}
+let priceRange = "6M";
+
+async function renderPrice() {
+  const box = $("co-price");
+  if (!box || !COMPANY) return;
+  const ticker = COMPANY;
+  box.innerHTML = '<div class="card-head"><span class="card-title">Price</span><span class="hint" id="pr-hint"></span>' +
+    '<span class="pr-ranges" role="group" aria-label="Range">' +
+    PRICE_RANGES.map(([k]) => '<button type="button" data-r="' + k + '" aria-pressed="' + (k === priceRange) + '">' + k + "</button>").join("") +
+    '</span></div><div class="pr-wrap"><svg id="pr-chart" role="img" aria-label="Closing price"></svg><div class="ov-tip" id="pr-tip"></div></div>' +
+    '<div class="ov-legend" id="pr-legend"></div>';
+  box.querySelectorAll(".pr-ranges button").forEach(b => b.addEventListener("click", () => {
+    priceRange = b.dataset.r;
+    box.querySelectorAll(".pr-ranges button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    drawPrice(ticker);
+  }));
+  if (!PRICE_CACHE.has(ticker)) {
+    $("pr-chart").setAttribute("viewBox", `0 0 ${PR.W} 90`);
+    $("pr-chart").innerHTML = `<text class="ov-empty" x="${PR.W / 2}" y="45" text-anchor="middle">Loading prices…</text>`;
+    try { PRICE_CACHE.set(ticker, await api("/api/prices?ticker=" + encodeURIComponent(ticker))); }
+    catch (err) { PRICE_CACHE.set(ticker, { error: err.message || "unavailable" }); setTimeout(() => PRICE_CACHE.delete(ticker), 30000); }
+  }
+  if (COMPANY === ticker && $("co-price") === box) drawPrice(ticker);
+}
+
+function drawPrice(ticker) {
+  const svg = $("pr-chart");
+  if (!svg || COMPANY !== ticker) return;
+  const data = PRICE_CACHE.get(ticker), tip = $("pr-tip"), legend = $("pr-legend"), hint = $("pr-hint");
+  tip.dataset.on = "0";
+  const all = (data && data.bars) || [];
+  if (all.length < 2) {
+    svg.setAttribute("viewBox", `0 0 ${PR.W} 90`);
+    svg.innerHTML = `<text class="ov-empty" x="${PR.W / 2}" y="45" text-anchor="middle">${
+      data && data.error ? "Price history is not available right now." : "No price history from the source for this symbol."}</text>`;
+    legend.textContent = ""; hint.textContent = "";
+    return;
+  }
+  const days = PRICE_RANGES.find(r => r[0] === priceRange)[1];
+  const cutoff = new Date(Date.parse(all[all.length - 1][0]) - days * 864e5).toISOString().slice(0, 10);
+  const bars = all.filter(b => b[0] >= cutoff);
+  const n = bars.length, closes = bars.map(b => b[1]);
+  const row = computed().rows.find(r => r.t === ticker);
+  const avg = row && row.c > 0 && !row.parked ? row.c : null;
+  const buys = (SERVER.transactions || []).filter(t => t.ticker === ticker && t.kind === "buy" && t.date >= bars[0][0]);
+
+  const vals = closes.concat(avg === null ? [] : [avg]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.08 || hi * 0.02; lo -= pad; hi += pad;
+  const { W, H, L, R, T, B } = PR;
+  const x = (i) => L + (W - L - R) * (n > 1 ? i / (n - 1) : 0);
+  const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const step = ovNiceStep(hi - lo);
+  let out = "";
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+    out += `<line class="ov-gridline" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>` +
+           `<text class="ov-tick" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${step >= 1 ? Math.round(v) : v.toFixed(2)}</text>`;
+  const every = Math.max(1, Math.ceil(n / 7));
+  for (let i = 0; i < n; i += every)
+    out += `<text class="ov-tick" x="${x(i)}" y="${H - 7}" text-anchor="middle">${bars[i][0].slice(priceRange === "1M" || priceRange === "3M" ? 5 : 2, 10)}</text>`;
+  const path = closes.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join("");
+  out += `<path class="ov-area" d="${path}L${x(n - 1)} ${H - B}L${x(0)} ${H - B}Z"/>`;
+  if (avg !== null)
+    out += `<line class="pr-avg" x1="${L}" x2="${W - R}" y1="${y(avg)}" y2="${y(avg)}"/>` +
+           `<text class="pr-avg-label" x="${W - R - 4}" y="${y(avg) - 5}" text-anchor="end">your average ${money(avg)}</text>`;
+  out += `<path class="ov-value" d="${path}"/>`;
+  for (const t of buys) {
+    const i = bars.findIndex(b => b[0] >= t.date);
+    if (i >= 0) out += `<circle class="pr-buy" cx="${x(i)}" cy="${y(closes[i])}" r="4"><title>Bought ${t.date}</title></circle>`;
+  }
+  out += `<line class="ov-cursor" id="pr-cursor" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="ov-dot" id="pr-dot" r="4" visibility="hidden"/>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = out;
+
+  const first = closes[0], last = closes[n - 1], chg = (last / first - 1) * 100;
+  hint.textContent = bars[0][0] + " → " + bars[n - 1][0] + " · daily closes";
+  legend.innerHTML = `<span>Last close <b class="num">${money(last)}</b></span>` +
+    `<span class="${chg >= 0 ? "gain" : "loss"}">${priceRange} <b class="num">${pct(chg, 1)}</b></span>` +
+    `<span>High <b class="num">${money(Math.max(...closes))}</b></span><span>Low <b class="num">${money(Math.min(...closes))}</b></span>` +
+    (avg !== null ? `<span><i class="ov-k-paid"></i>Your average <b class="num">${money(avg)}</b></span>` : "") +
+    (buys.length ? `<span><i class="pr-k-buy"></i>${buys.length} ${buys.length === 1 ? "buy" : "buys"}</span>` : "");
+
+  const cursor = $("pr-cursor"), dot = $("pr-dot"), wrap = svg.parentElement;
+  const leave = () => { cursor.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.dataset.on = "0"; };
+  svg.onmouseleave = leave;
+  svg.onmousemove = (ev) => {
+    const box = svg.getBoundingClientRect();
+    const px = (ev.clientX - box.left) / box.width * W;
+    if (px < L || px > W - R) return leave();
+    const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - R) * (n - 1))));
+    cursor.setAttribute("x1", x(i)); cursor.setAttribute("x2", x(i)); cursor.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(closes[i])); dot.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${bars[i][0]}</b><div><span>Close</span><span class="num">${money(closes[i])}</span></div>` +
+      (avg !== null ? `<div><span>vs your average</span><span class="num">${pct((closes[i] / avg - 1) * 100, 1)}</span></div>` : "");
+    const at = wrap.getBoundingClientRect(), left = ev.clientX - at.left;
+    tip.style.left = left + "px"; tip.style.top = (ev.clientY - at.top) + "px";
+    tip.style.transform = left > at.width / 2 ? "translate(calc(-100% - 14px), 14px)" : "translate(14px, 14px)";
+    tip.dataset.on = "1";
+  };
+}

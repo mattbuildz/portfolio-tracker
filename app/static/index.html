@@ -6,50 +6,42 @@
 <title>Investment Portfolio</title>
 <style>
   /* ------------------------------------------------------------------
-     Visual base: Snowball Analytics (which itself sits on the Metronic
-     design system). Structure copied from their public demo portfolio:
-
-       topbar
-       portfolio header card, with a tab row welded to its bottom edge
-       four KPI cards in a row
-       a full-width insight strip
-       allocation donut (narrow) beside the holdings table (wide)
-
-     Row anatomy is theirs too: every number is a stacked pair — the
-     headline figure on top, its per-share or target counterpart under it
-     in grey. That is why the table needs seven columns instead of nine.
-
-     Palette read off their live page rather than guessed.
+     Look: a dark top bar with search, an icon rail on the left, flat bordered
+     cards on a grey ground. Tokens below; the layout of the shell lives in
+     shell.css, the dark palette in theme.css.
      ------------------------------------------------------------------ */
   :root {
-    --bg: #F9FAFB;
+    --bg: #EDEFF1;
     --card: #FFFFFF;
-    --sunken: #F3F6F9;
+    --sunken: #F1F3F5;
 
-    --ink: #181C32;      /* headline figures, card titles */
-    --body: #3F4254;     /* table cells, prose */
-    --muted: #7E8299;    /* labels, secondary line of a stacked pair */
-    --faint: #B5B5C3;    /* timestamps, disabled */
+    --ink: #15181C;      /* headline figures, card titles */
+    --body: #3A4048;     /* table cells, prose */
+    --muted: #5E6671;    /* labels, secondary line of a stacked pair */
+    --faint: #7C8591;    /* timestamps, disabled */
 
-    --line: #EBEDF3;
-    --line-soft: #F3F6F9;
+    --line: #D5D9DE;
+    --line-soft: #E7EAED;
 
-    --blue: #3699FF;   --blue-wash: #E1F0FF;   --blue-ink: #187DE4;
-    --teal: #1BC5BD;   --teal-wash: #C9F7F5;   /* gain */
-    --red:  #F64E60;   --red-wash:  #FFE2E5;   /* loss */
-    --amber:#FFA800;   --amber-wash:#FFF4DE;   /* stale price */
-    --amber-ink: #8A5B00;
-    --purple:#8950FC;  --purple-wash:#EEE5FF;
+    --blue: #2450C8;   --blue-wash: #E4EBFA;   --blue-ink: #1B3FA3;
+    --teal: #14713F;   --teal-wash: #DDF0E5;   /* gain */
+    --red:  #B0341F;   --red-wash:  #F7E1DC;   /* loss */
+    --amber:#E08A00;   --amber-wash:#FBF0D9;   /* over target, stale price */
+    --amber-ink: #8A5A00;
+    --purple:#5B3FB0;  --purple-wash:#ECE8F8;
+    --chrome: #17191D; --chrome-line: #2A2E34; --chrome-ink: #E6E9ED; --chrome-mute: #9AA3AE;
 
-    --radius: 12px;
-    --radius-sm: 8px;
-    --shadow: 0 0 30px 0 rgba(82,63,105,.05);
-    --shadow-lift: 0 4px 20px 0 rgba(82,63,105,.10);
-    --shadow-pop: 0 10px 40px 0 rgba(82,63,105,.22);
+    --radius: 8px;
+    --radius-sm: 6px;
+    --shadow: 0 0 0 1px var(--line);
+    --shadow-lift: 0 4px 16px 0 rgba(21,24,28,.10);
+    --shadow-pop: 0 10px 36px 0 rgba(21,24,28,.22);
 
-    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto,
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
             "Helvetica Neue", Arial, sans-serif;
-    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --head: "Space Grotesk", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --rail: 74px;
   }
   * { box-sizing: border-box; }
   html { background: var(--bg); }
@@ -702,13 +694,14 @@
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/company.css">
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/shell.css">
+<link rel="stylesheet" href="/chat.css">
 <script>
   // Runs before first paint so a dark page never flashes white.
   (function () {
     var t = null;
     try { t = localStorage.getItem("theme"); } catch (e) {}
-    if (t !== "light" && t !== "dark")
-      t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    if (t !== "light" && t !== "dark") t = "light";
     document.documentElement.dataset.theme = t;
   })();
 </script>
@@ -718,7 +711,7 @@
 
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="wordmark">Portfolio<br>Tracker</div>
+    <div class="wordmark"><span class="wm-mark" aria-hidden="true"></span>Portfolio Tracker</div>
     <div class="switcher">
       <button type="button" class="pf-switch" id="pf-button" aria-haspopup="listbox" aria-expanded="false">
         <span id="pf-name">Portfolio</span><span class="caret" aria-hidden="true">▾</span>
@@ -735,6 +728,12 @@
       <button type="button" id="alloc-equities" class="active" aria-pressed="true">Equities</button>
       <button type="button" id="alloc-wealth" aria-pressed="false">With bonds</button>
     </div>
+    <div class="search" id="search-wrap">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" id="search" placeholder="Search a company or ticker" autocomplete="off" spellcheck="false"
+             role="combobox" aria-expanded="false" aria-controls="search-list" aria-label="Search a company or ticker">
+      <div class="search-list" id="search-list" role="listbox" hidden></div>
+    </div>
     <div class="topbar-spacer"></div>
     <span class="snapshot-status" id="snapshot-status">Price snapshot: —</span>
     <button class="btn" id="btn-fetch">Fetch prices</button>
@@ -742,6 +741,33 @@
 </header>
 
 <div class="help-tip" id="help-tip" role="tooltip"></div>
+
+<nav class="sidenav" role="tablist" aria-label="Portfolio views" aria-orientation="vertical">
+  <button role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" title="Overview">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+    <span class="rl">Overview</span></button>
+  <button role="tab" id="tab-rebalance" aria-controls="panel-rebalance" aria-selected="false" title="Rebalance">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+    <span class="rl">Rebalance</span></button>
+  <button role="tab" id="tab-holdings" aria-controls="panel-holdings" aria-selected="false" title="Holdings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+    <span class="rl">Holdings</span><span class="tab-count" id="tab-holdings-count">0</span></button>
+  <button role="tab" id="tab-tx" aria-controls="panel-tx" aria-selected="false" title="Transactions">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>
+    <span class="rl">Trades</span><span class="tab-count" id="tab-tx-count">0</span></button>
+  <button role="tab" id="tab-performance" aria-controls="panel-performance" aria-selected="false" title="Performance">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
+    <span class="rl">Performance</span></button>
+  <button role="tab" id="tab-watch" aria-controls="panel-watch" aria-selected="false" title="Watchlist" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+    <span class="rl">Watchlist</span><span class="tab-count" id="tab-watch-count">0</span></button>
+  <button role="tab" id="tab-cal" aria-controls="panel-cal" aria-selected="false" title="Calendar" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    <span class="rl">Calendar</span></button>
+  <button role="tab" id="tab-company" aria-controls="panel-company" aria-selected="false" title="Company" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5l8-2v18M12 9h8v12M4 21h16M8 8v.01M8 12v.01M8 16v.01M16 13v.01M16 17v.01"/></svg>
+    <span class="rl" id="tab-company-ticker"></span></button>
+</nav>
 
 <main>
 
@@ -758,16 +784,6 @@
         <button class="btn" id="btn-add-company">Add company…</button>
         <button class="btn" id="btn-edit-targets">Edit target weights…</button>
       </div>
-    </div>
-    <div class="tabs" role="tablist" aria-label="Portfolio views">
-      <button role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
-      <button role="tab" id="tab-rebalance" aria-controls="panel-rebalance" aria-selected="false">Rebalance</button>
-      <button role="tab" id="tab-holdings" aria-controls="panel-holdings" aria-selected="false">Holdings<span class="tab-count" id="tab-holdings-count">0</span></button>
-      <button role="tab" id="tab-tx" aria-controls="panel-tx" aria-selected="false">Transactions<span class="tab-count" id="tab-tx-count">0</span></button>
-      <button role="tab" id="tab-performance" aria-controls="panel-performance" aria-selected="false">Performance</button>
-      <button role="tab" id="tab-watch" aria-controls="panel-watch" aria-selected="false" hidden>Watchlist<span class="tab-count" id="tab-watch-count">0</span></button>
-      <button role="tab" id="tab-cal" aria-controls="panel-cal" aria-selected="false" hidden>Calendar</button>
-      <button role="tab" id="tab-company" aria-controls="panel-company" aria-selected="false" hidden>Company<span class="tab-count" id="tab-company-ticker"></span></button>
     </div>
   </section>
 
@@ -787,54 +803,29 @@
   <!-- ============================ OVERVIEW ============================ -->
   <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
 
-    <div class="kpi-row">
-      <div class="card kpi">
-        <div class="kpi-label"><span class="kpi-dot b" aria-hidden="true">◧</span> Value
-          <span class="help" title="Every position valued at its latest price snapshot.">?</span></div>
+    <section class="card kpi-strip" aria-label="Key figures">
+      <div class="kpi">
+        <div class="kpi-label"><span>Value
+          <span class="help" title="Every position valued at its latest price snapshot.">?</span></span></div>
         <div class="kpi-value num" id="kpi-value">$0.00</div>
         <div class="kpi-sub" id="kpi-value-sub">at current market prices</div>
       </div>
-      <div class="card kpi">
-        <div class="kpi-label"><span class="kpi-dot t" aria-hidden="true">↗</span> Unrealised profit
-          <span class="help" title="Value minus what you paid, using the average price you entered. Moves with every price.">?</span></div>
+      <div class="kpi">
+        <div class="kpi-label"><span>Unrealised profit
+          <span class="help" title="Value minus what you paid, using the average price you entered. Moves with every price.">?</span></span></div>
         <div class="kpi-value num" id="kpi-unrealised">$0.00</div>
         <div class="kpi-sub" id="kpi-unrealised-sub">vs the average prices you entered</div>
       </div>
-      <!-- Prototype 0004 had Realised profit in this slot and it is restored
-           here rather than added as a fifth card. Two reasons. The grid is
-           four columns wide, so a fifth card orphans itself on the second row
-           at every width above 1080px. And Invested was the card that could
-           afford to go: the cost basis is what Unrealised profit is measured
-           against, so it now reads off that card's subtitle, where it was
-           half-printed already. Realised profit has nowhere else to live —
-           it is not derivable from any row on screen, because the sale that
-           produced it may have closed the position entirely. It stays its own
-           figure: CONTEXT.md forbids summing it with the unrealised one. -->
-      <div class="card kpi">
-        <div class="kpi-label"><span class="kpi-dot p" aria-hidden="true">✓</span> Realised profit
-          <span class="help" title="Locked in by sales. Never changes again. Added to unrealised profit and income it gives the Overall profit below.">?</span></div>
-        <div class="kpi-value num" id="kpi-realised">$0.00</div>
-        <div class="kpi-sub" id="kpi-realised-sub">lifetime · locked in by sales</div>
-      </div>
-      <div class="card kpi">
-        <div class="kpi-label"><span class="kpi-dot a" aria-hidden="true">◑</span> Largest drift
-          <span class="help" title="The widest gap between a position's current weight and its target weight.">?</span></div>
-        <div class="kpi-value num" id="kpi-drift">0.00 pp</div>
-        <div class="kpi-sub" id="kpi-drift-sub">from target weight</div>
-      </div>
-    </div>
-
-    <!-- Overall profit is realised + unrealised, the sum CONTEXT.md used to
-         forbid; it is a separate strip so the two cards above stay unmixed. -->
-    <div class="returns" id="returns">
-      <div class="card kpi">
-        <div class="kpi-label"><span><span class="kpi-dot t" aria-hidden="true">Σ</span> Overall profit
+      <!-- Overall profit is realised + unrealised + income; the realised part is
+           spelled out in its subtitle, never merged into the unrealised figure. -->
+      <div class="kpi">
+        <div class="kpi-label"><span>Overall profit
           <span class="help" title="Realised + unrealised + income: what you have today (shares at current prices, money taken out by sales, dividends and interest net of tax) minus everything you paid for buys.">?</span></span></div>
         <div class="kpi-value num" id="kpi-overall">$0.00</div>
         <div class="kpi-sub" id="kpi-overall-sub"></div>
       </div>
-      <div class="card kpi">
-        <div class="kpi-label"><span><span class="kpi-dot b" aria-hidden="true">%</span> Total return
+      <div class="kpi">
+        <div class="kpi-label"><span>Total return
           <span class="help" title="Overall profit divided by everything you paid for buys, over the chosen period.">?</span></span>
           <select class="period-select" id="return-period" aria-label="Return period">
             <option value="max">Since first purchase</option>
@@ -845,8 +836,8 @@
         <div class="kpi-value num" id="kpi-return">—</div>
         <div class="kpi-sub" id="kpi-return-sub"></div>
       </div>
-      <div class="card kpi">
-        <div class="kpi-label"><span><span class="kpi-dot p" aria-hidden="true">⟳</span> CAGR
+      <div class="kpi">
+        <div class="kpi-label"><span>CAGR
           <span class="help" title="Yearly rate of return. Money-weighted (XIRR) turns each buy and sale, on its own date, into today's value, so late purchases count only for the time they were held. Simple takes the total return and carries it to a year as if all the money had been in from day one.">?</span></span>
           <select class="period-select" id="cagr-method" aria-label="How CAGR is calculated">
             <option value="xirr">Money-weighted (XIRR)</option>
@@ -856,36 +847,29 @@
         <div class="kpi-value num" id="kpi-cagr">—</div>
         <div class="kpi-sub" id="kpi-cagr-sub"></div>
       </div>
-    </div>
+    </section>
 
-    <div class="insight" id="drift-digest"></div>
-
-    <div class="split">
-      <section class="card" aria-labelledby="alloc-label">
+    <div class="ov-grid">
+      <section class="card" aria-labelledby="ov-chart-label">
         <div class="card-head">
-          <span class="card-title" id="alloc-label">Allocation</span>
+          <span class="card-title" id="ov-chart-label">Value against money paid in</span>
+          <span class="hint" id="ov-chart-hint">since your first purchase</span>
         </div>
-        <div class="donut-body">
-          <div class="donut-wrap">
-            <svg id="donut" viewBox="0 0 220 220" role="img" aria-labelledby="donut-desc" style="display:block;width:100%;height:auto"></svg>
-            <div class="donut-centre">
-              <div class="dc-value num" id="donut-total">$0</div>
-              <div class="dc-label" id="donut-count">0 positions</div>
-            </div>
-            <div class="donut-tip" id="donut-tip"></div>
-          </div>
-          <p id="donut-desc" class="hint" style="margin:14px 0 0;">
-            How wide a slice is shows what the position weighs today.
-            How far it reaches shows drift: past the dashed line is over target,
-            short of it is under.
-          </p>
-          <div class="donut-key">
-            <span><i></i>current weight</span>
-            <span><i class="dash"></i>on target</span>
-          </div>
+        <div class="ov-chart-wrap">
+          <svg id="ov-chart" role="img" aria-label="Portfolio value and money paid in over time"></svg>
+          <div class="ov-tip" id="ov-tip"></div>
         </div>
-        <div class="legend" id="donut-legend"></div>
+        <div class="ov-legend" id="ov-legend"></div>
       </section>
+
+      <section class="card" aria-labelledby="weights-label">
+        <div class="card-head">
+          <span class="card-title" id="weights-label">Weights against targets</span>
+          <span class="hint" id="weights-hint"></span>
+        </div>
+        <div class="weights" id="weights"></div>
+      </section>
+    </div>
 
       <section class="card" aria-labelledby="positions-label">
         <div class="card-head">
@@ -915,7 +899,6 @@
           share count and average price are worked out from what you paid.
         </p>
       </section>
-    </div>
   </div>
 
   <!-- ============================ REBALANCE =========================== -->
@@ -1340,9 +1323,13 @@
 <script src="/app.js"></script>
 <script src="/company.js"></script>
 <script src="/report.js"></script>
+<script src="/price.js"></script>
 <script src="/performance.js"></script>
 <script src="/watchlist.js"></script>
 <script src="/calendar.js"></script>
+<script src="/overview.js"></script>
+<script src="/shell.js"></script>
+<script src="/chat.js"></script>
 <script>
   document.getElementById("theme-toggle").addEventListener("click", function () {
     var root = document.documentElement;

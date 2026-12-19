@@ -30,6 +30,7 @@ import atexit
 import base64
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -44,6 +45,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import bonds
+import chat
 import history
 import launcher
 import positions
@@ -369,6 +371,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("company.css", "text/css; charset=utf-8")
         if route == "/theme.css":
             return self._file("theme.css", "text/css; charset=utf-8")
+        if route == "/shell.css":
+            return self._file("shell.css", "text/css; charset=utf-8")
+        if route == "/shell.js":
+            return self._file("shell.js", "text/javascript; charset=utf-8")
+        if route == "/price.js":
+            return self._file("price.js", "text/javascript; charset=utf-8")
+        if route == "/overview.js":
+            return self._file("overview.js", "text/javascript; charset=utf-8")
         if route == "/report.js":
             return self._file("report.js", "text/javascript; charset=utf-8")
         if route == "/watchlist.js":
@@ -379,6 +389,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("performance.js", "text/javascript; charset=utf-8")
         if route == "/app.css":
             return self._file("app.css", "text/css; charset=utf-8")
+        if route == "/chat.js":
+            return self._file("chat.js", "text/javascript; charset=utf-8")
+        if route == "/chat.css":
+            return self._file("chat.css", "text/css; charset=utf-8")
+        if route == "/api/chat/status":
+            return self._json(chat.status())
         if route in ("/favicon.svg", "/favicon.ico"):
             return self._file("favicon.svg", "image/svg+xml")
         if route.startswith("/vault/"):
@@ -411,6 +427,12 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/company":
             return self._json({"ticker": ticker,
                                "profile": vault.profile(ticker) or store.company_profile(ticker)})
+        if route == "/api/prices":
+            # Daily closes of one symbol, for the price chart on a company page.
+            if not re.fullmatch(r"[A-Z0-9.\-^=]{1,12}", ticker):
+                return self._json({"error": "bad ticker"}, 400)
+            bars = history.fetch_bars(ticker, regular_hours=True)
+            return self._json({"ticker": ticker, "bars": sorted(bars.items()) if bars else []})
         if route == "/api/transcript":
             # Without a quarter: what can be offered. With one: the cached copy,
             # or null — reading never spends an API call; only the POST does.
@@ -456,6 +478,8 @@ class Handler(BaseHTTPRequestHandler):
             except transcripts.TranscriptError as exc:
                 return self._json({"error": str(exc)}, 400)
             return self._json({"doc": doc})
+        if route.startswith("/api/chat"):
+            return chat.handle_post(self, route, body, state_payload)
         if route == "/api/key":
             try:
                 transcripts.save_key(str(body.get("key", "")))

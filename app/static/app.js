@@ -1,7 +1,7 @@
 "use strict";
 
-/* The screen is prototype 0004, wired to real data: the donut, the drift
-   digest, the stacked-pair table and the rebalancing engine are its code,
+/* The screen is prototype 0004, wired to real data: the weight bars, the
+   stacked-pair table and the rebalancing engine are its code,
    with the dummy array replaced by whatever the server last read off disk
    and last fetched from the price source.
 
@@ -11,8 +11,8 @@
 const $ = (id) => document.getElementById(id);
 const MINUS = "−";
 const today = () => new Date().toLocaleDateString("en-CA");   // YYYY-MM-DD, local
-const SLICE = ["#3699FF","#1BC5BD","#8950FC","#FFA800","#F64E60","#00AFF5",
-               "#6993FF","#0BB783","#B69AFF","#FFD07A","#FF8A9E","#74D9EE"];
+const SLICE = ["#2450C8","#0E7C86","#8A5A00","#5B3FB0","#B0341F","#3D7A2E",
+               "#6B7280","#A8326B","#1F6FB2","#7A5C14","#4B5FA8","#9A5B3C"];
 const reducedMotion =
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -24,7 +24,7 @@ let editingInput = null;
 let autoBalance = true;
 let previewExpanded = false;
 /* Allocation view only — does not change value, profit, holdings or rebalance.
-   Equities: weights among companies. With bonds: % of total wealth, bond on the donut. */
+   Equities: weights among companies. With bonds: % of total wealth, bonds on the weight bars. */
 let allocWithBonds = localStorage.getItem("allocWithBonds") === "1";
 /* Order of the target-weight list only: name | now | target. */
 let returnPeriod = localStorage.getItem("returnPeriod") || "max";
@@ -346,29 +346,7 @@ function renderKpis(state) {
       shares(rows.reduce((a, r) => a + r.s, 0)) + " shares at the prices you paid for them"
     : "enter an average price to see profit";
 
-  /* Deliberately computed from nothing on this screen: realised profit is a
-     stored total, not a fold over the rows, because the sales that made it may
-     have closed their positions. It is never added to the figure above it. */
-  const realised = realisedNow();
-  const rel = $("kpi-realised");
-  rel.textContent = realised ? money(realised, true) : money(0);
-  rel.classList.toggle("gain", realised > 0);
-  rel.classList.toggle("loss", realised < 0);
-  $("kpi-realised-sub").textContent = realised
-    ? "lifetime · locked in by sales"
-    : "nothing sold in this portfolio yet";
-
   renderReturns();
-
-  const worst = rows.find(r => r.priced && !r.parked) || null;
-  if (!worst || !rows.some(r => !r.parked)) {
-    $("kpi-drift").textContent = "—";
-    $("kpi-drift-sub").textContent = "set target weights to see drift";
-  } else {
-    $("kpi-drift").textContent = pct(worst.d, 2) + " pp";
-    $("kpi-drift-sub").textContent =
-      worst.t + " · " + worst.w.toFixed(2) + "% now against a " + worst.target.toFixed(2) + "% target";
-  }
 
   $("btn-sell").disabled = !state.rows.length;
 
@@ -383,28 +361,11 @@ function renderKpis(state) {
   $("data-file").textContent = SERVER.data_file;
 }
 
-/* ---------- allocation donut (prototype) ---------- */
-const SVGNS = "http://www.w3.org/2000/svg";
-const CX = 110, CY = 110;
-const R_IN = 58, R_ON = 84, R_MIN = 68, R_MAX = 104;
-
-function sectorPath(a0, a1, ri, ro) {
-  const large = (a1 - a0) > Math.PI ? 1 : 0;
-  const p = (r, a) => [CX + r * Math.cos(a), CY + r * Math.sin(a)];
-  const [x1, y1] = p(ro, a0), [x2, y2] = p(ro, a1);
-  const [x3, y3] = p(ri, a1), [x4, y4] = p(ri, a0);
-  return "M" + x1 + " " + y1 +
-         "A" + ro + " " + ro + " 0 " + large + " 1 " + x2 + " " + y2 +
-         "L" + x3 + " " + y3 +
-         "A" + ri + " " + ri + " 0 " + large + " 0 " + x4 + " " + y4 + "Z";
-}
-
-function renderDonut(state) {
-  const svg = $("donut");
-  svg.textContent = "";
-  const tip = $("donut-tip");
-  tip.dataset.on = "0";
-
+/* ---------- weights against targets ----------
+   One bar per company: how much of the portfolio it is (filled) and where its
+   target sits (tick). Over target turns amber. The Equities / With bonds switch
+   in the top bar decides whether parked bonds are on it. */
+function renderWeights(state) {
   const mode = $("alloc-mode");
   if (mode) {
     mode.hidden = !state.hasParked;
@@ -413,145 +374,41 @@ function renderDonut(state) {
     $("alloc-wealth").classList.toggle("active", state.wealthMode);
     $("alloc-wealth").setAttribute("aria-pressed", String(state.wealthMode));
   }
-
-  const centre = state.wealthMode ? state.total : state.equityTotal;
-  const slices = state.rows.filter(r => r.priced && r.w !== null && r.v > 0);
-  $("donut-total").textContent = moneyShort(centre);
-  $("donut-count").textContent = state.wealthMode
-    ? slices.length + (slices.length === 1 ? " holding" : " holdings")
-    : slices.length + (slices.length === 1 ? " equity" : " equities");
-
-  const desc = $("donut-desc");
-  if (desc) {
-    desc.textContent = state.wealthMode
-      ? "Share of total wealth, including parked bonds. Drift rings still measure equities against their targets."
-      : "How wide a slice is shows what the position weighs among equities. How far it reaches shows drift from target.";
-  }
-
-  const byT = Object.fromEntries(state.rows.map(r => [r.t, r]));
-  const ordered = POSITIONS.map(p => byT[p.t]).filter(r => r && r.v > 0 && r.w !== null);
-
-  const GAP = 0.012;
-  let a = -Math.PI / 2;
-  for (const r of ordered) {
-    const span = (r.w / 100) * Math.PI * 2;
-    /* Arc width follows the allocation toggle (equities or wealth). Drift
-       radius always uses equity-only weight vs target — mixing a bond into
-       that ratio compares wealth-% to an equity-only target. Parked bonds
-       have no target: keep them on the reference ring. */
-    const ratio = r.parked || r.target <= 0 ? 1 : r.wEq / r.target;
-    const ro = Math.max(R_MIN, Math.min(R_MAX,
-      ratio >= 1 ? R_ON + (ratio - 1) * 46 : R_ON - (1 - ratio) * 60));
-
-    const path = document.createElementNS(SVGNS, "path");
-    path.setAttribute("d", sectorPath(a + GAP / 2, a + span - GAP / 2, R_IN, ro));
-    path.setAttribute("fill", r.col);
-    path.setAttribute("class", "donut-arc");
-    path.addEventListener("click", () => jumpToRow(r.t));
-
-    const mid = a + span / 2;
-    const tx = CX + (ro + 4) * Math.cos(mid);
-    const ty = CY + (ro + 4) * Math.sin(mid);
-    const ofWhat = state.wealthMode ? "of wealth" : "of equities";
-    const verdict = r.parked ? "parked · no target"
-      : r.target <= 0 ? "no target weight set"
-      : atTarget(r) ? "at target"
-      : pct(r.d, 2) + " pp " + (r.d > 0 ? "over" : "under") + " target";
-    path.addEventListener("mouseenter", () => {
-      tip.innerHTML = '<i style="background:' + r.col + '"></i>' + r.name + " · " +
-        money(r.v) + '<span class="tip-sub">' + r.w.toFixed(2) + "% " + ofWhat + " — " +
-        verdict + "</span>";
-      tip.style.left = (tx / 220 * 100) + "%";
-      tip.style.top = (ty / 220 * 100) + "%";
-      tip.dataset.on = "1";
-    });
-    path.addEventListener("mouseleave", () => { tip.dataset.on = "0"; });
-
-    svg.appendChild(path);
-    a += span;
-  }
-
-  if (ordered.length) {
-    const ref = document.createElementNS(SVGNS, "circle");
-    ref.setAttribute("cx", CX); ref.setAttribute("cy", CY); ref.setAttribute("r", R_ON);
-    ref.setAttribute("fill", "none");
-    ref.setAttribute("stroke", "#5E6278");
-    ref.setAttribute("stroke-width", "1");
-    ref.setAttribute("stroke-dasharray", "3 4");
-    ref.setAttribute("stroke-opacity", ".55");
-    ref.setAttribute("pointer-events", "none");
-    svg.appendChild(ref);
-  }
-
-  const legend = $("donut-legend");
-  legend.textContent = "";
-  const legendRows = (state.wealthMode ? state.rows.filter(r => r.w !== null) : state.rows.filter(r => !r.parked && r.w !== null))
-    .slice()
-    .sort((a, b) => (b.w || 0) - (a.w || 0));
-  for (const r of legendRows.slice(0, 7)) {
-    const row = document.createElement("div");
-    row.className = "legend-row";
-    row.innerHTML =
-      '<span class="legend-swatch" style="background:' + r.col + '"></span>' +
-      '<span class="legend-tkr">' + r.t + "</span>" +
-      '<span class="legend-cur num">' + r.w.toFixed(2) + "%</span>" +
-      '<span class="legend-tgt num">' + (r.parked ? "—" : r.target.toFixed(2) + "%") + "</span>";
-    legend.appendChild(row);
-  }
-  if (legendRows.length > 7) {
-    const rest = document.createElement("div");
-    rest.className = "legend-row";
-    rest.style.color = "var(--faint)";
-    rest.innerHTML = '<span></span><span style="grid-column:2/-1">' +
-      (legendRows.length - 7) + " more not listed</span>";
-    legend.appendChild(rest);
-  }
-}
-
-/* ---------- drift digest (prototype) ---------- */
-function ddChip(r) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "dd-tkr";
-  b.textContent = r.t;
-  b.title = r.name + " — jump to row";
-  b.setAttribute("aria-label", r.name + ". Jump to row.");
-  b.addEventListener("click", () => jumpToRow(r.t));
-  return b;
-}
-function ddPart(box, tickerRow, text) {
-  const span = document.createElement("span");
-  span.className = "dd-part";
-  if (tickerRow) { span.appendChild(ddChip(tickerRow)); span.appendChild(document.createTextNode(" ")); }
-  span.appendChild(document.createTextNode(text));
-  box.appendChild(span);
-}
-function renderDigest(state) {
-  const box = $("drift-digest");
+  const box = $("weights");
   box.textContent = "";
-  const rows = state.rows.filter(r => r.priced && !r.parked);
-  if (!rows.length) { box.hidden = true; return; }
-  box.hidden = false;
-
-  const label = document.createElement("span");
-  label.className = "dd-label";
-  label.textContent = "Drift";
-  box.appendChild(label);
-
-  const overs = rows.filter(r => !atTarget(r) && r.d > 0).sort((a, b) => b.d - a.d);
-  const unders = rows.filter(r => !atTarget(r) && r.d < 0).sort((a, b) => a.d - b.d);
-  const ats = rows.filter(atTarget);
-
-  if (overs.length) ddPart(box, overs[0], " " + pct(overs[0].d, 2) + " pp over target");
-  if (unders.length) ddPart(box, unders[0], " " + pct(unders[0].d, 2) + " pp under");
-  for (const r of ats) ddPart(box, r, " at target");
-
-  const named = (overs.length ? 1 : 0) + (unders.length ? 1 : 0) + ats.length;
-  const rest = rows.filter(r => r !== overs[0] && r !== unders[0] && !ats.includes(r));
-  if (rest.length) {
-    const band = Math.max(...rest.map(r => Math.abs(r.d)));
-    ddPart(box, null, (named ? "· " : "") + rest.length + " more within " + band.toFixed(2) + " pp");
+  const rows = (state.wealthMode ? state.rows : state.rows.filter(r => !r.parked))
+    .filter(r => r.priced && r.w !== null)
+    .sort((a, b) => b.w - a.w);
+  $("weights-hint").textContent = state.wealthMode ? "share of total wealth, bonds included" : "share of equities";
+  if (!rows.length) {
+    box.innerHTML = '<p class="empty-note">Nothing priced yet — buy a company and fetch prices.</p>';
+    return;
   }
+  const top = Math.max(...rows.map(r => Math.max(r.w, r.parked ? 0 : r.target)), 1) * 1.08;
+  for (const r of rows) {
+    const hasTarget = !r.parked && r.target > 0;
+    const over = hasTarget && !atTarget(r) && r.d > 0;
+    const under = hasTarget && !atTarget(r) && r.d < 0;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "w-row" + (over ? " over" : "");
+    row.title = r.name + " — open the company";
+    row.innerHTML =
+      '<span class="w-tkr">' + r.t + "</span>" +
+      '<span class="w-bar"><i style="width:' + (r.w / top * 100) + '%"></i>' +
+        (hasTarget ? '<b style="left:' + (r.target / top * 100) + '%"></b>' : "") + "</span>" +
+      '<span class="w-num num">' + r.w.toFixed(1) + "%" +
+        '<small>' + (r.parked ? "no target" : hasTarget ? "target " + r.target.toFixed(1) + "%" : "no target") + "</small></span>" +
+      '<span class="w-drift num ' + (over ? "w-over" : "") + '">' +
+        (r.d === null || !hasTarget ? "" : atTarget(r) ? "on target" : pct(r.d, 1) + " pp") + "</span>";
+    row.addEventListener("click", () => (typeof openCompany === "function" ? openCompany(r.t) : jumpToRow(r.t)));
+    box.appendChild(row);
+  }
+  const key = document.createElement("div");
+  key.className = "w-key";
+  key.innerHTML = '<span><i class="k-fill"></i>current weight</span><span><i class="k-tick"></i>target</span>' +
+    '<span><i class="k-over"></i>over target</span>';
+  box.appendChild(key);
 }
 
 /* ---------- holdings table (prototype anatomy, XTB's columns) ---------- */
@@ -1327,8 +1184,7 @@ function render(opts) {
   const state = computed();
   renderSnapshot();
   renderKpis(state);
-  renderDonut(state);
-  renderDigest(state);
+  renderWeights(state);
   renderTable(state);
   renderTransactions();
   if (!opts || !opts.keepInputs) { renderEditor(); buildTargets(); }
@@ -1336,6 +1192,7 @@ function render(opts) {
   refreshTargets(state);
   renderPreview(false);
   if (typeof afterRender === "function") afterRender(state);   // company.js
+  if (typeof renderOverview === "function") renderOverview(state);   // overview.js
   if (typeof renderWatchlist === "function") renderWatchlist();   // watchlist.js
   if (typeof renderCalendar === "function") renderCalendar();     // calendar.js
   if (typeof refreshPerformance === "function") refreshPerformance();   // performance.js
