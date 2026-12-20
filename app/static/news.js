@@ -98,6 +98,7 @@ if (typeof document !== "undefined" && document.getElementById("panel-events")) 
     selected: null,        // id of the row in the detail panel
     article: null,         // {id, state: "loading" | "done", doc}
     busy: "",              // "refresh" | "sort"
+    stop: false,           // Stop was pressed during a sort: finish the batch in hand, then quit
     note: null,            // {kind: "ok" | "bad" | "info", text}
     error: "",
     chosen: false,         // the view was picked by the app or the user: do not switch it again
@@ -212,8 +213,9 @@ if (typeof document !== "undefined" && document.getElementById("panel-events")) 
               '<option value="">All companies</option>' + tickers.map((t) => '<option value="' + nwEsc(t) + '"' + (t === NEWS.ticker ? " selected" : "") + ">" + nwEsc(t) + "</option>").join("") + "</select>" +
             '<span class="nw-seg" role="group" aria-label="Show">' + seg("important", "Important", c.important) + seg("skipped", "Skipped", c.skipped) + seg("pending", "Not sorted", c.pending) + "</span>" +
             '<button type="button" class="btn" data-act="refresh"' + (NEWS.busy ? " disabled" : "") + ">" + (NEWS.busy === "refresh" ? "Refreshing…" : "Refresh news") + "</button>" +
-            '<button type="button" class="btn btn-primary" data-act="sort"' + (NEWS.busy || !c.pending ? " disabled" : "") +
-              ' title="Claude reads the titles and summaries only, on your subscription">' + (NEWS.busy === "sort" ? "Sorting…" : "Sort with Claude" + (c.pending ? " (" + c.pending + ")" : "")) + "</button>" +
+            '<button type="button" class="btn btn-primary" data-act="sort"' + ((NEWS.busy && NEWS.busy !== "sort") || (NEWS.busy !== "sort" && !c.pending) || NEWS.stop ? " disabled" : "") +
+              ' title="Claude reads the titles and summaries only, on your subscription. It keeps going, batch after batch, until everything is sorted or you press Stop.">' +
+              (NEWS.busy === "sort" ? (NEWS.stop ? "Stopping…" : "Stop sorting" + (c.pending ? " (" + c.pending + " left)" : "")) : "Sort with Claude" + (c.pending ? " (" + c.pending + ")" : "")) + "</button>" +
           "</div></div>" +
         '<div class="nw-status"><span class="nw-last">Refreshed ' + nwEsc(newsAgo(d.fetched_at)) + "</span>" + sourceStrip(d) + "</div>" +
         (note ? '<div class="nw-note ' + nwEsc(note.kind) + '" role="status">' + nwEsc(note.text) + "</div>" : "") +
@@ -257,21 +259,35 @@ if (typeof document !== "undefined" && document.getElementById("panel-events")) 
     loadOverview();
   }
 
+  /* One press sorts the whole queue: the server takes up to 120 headlines per call, so this
+     asks again until nothing is left, it stops making progress, an error comes back, or
+     you press Stop (which finishes the batch in hand first). */
   async function sort() {
-    NEWS.busy = "sort";
-    NEWS.note = { kind: "info", text: "Claude is sorting the newest headlines. A few minutes at most; you can keep reading." };
-    renderEvents();
+    if (NEWS.busy === "sort") { NEWS.stop = true; renderEvents(); return; }
+    NEWS.busy = "sort"; NEWS.stop = false;
+    let total = 0, missed = 0, left = null, failure = null;
     try {
-      const r = await api("/api/news/classify", {});
-      const bits = [r.classified + " sorted"];
-      if (r.missed) bits.push(r.missed + " skipped by the model, they will be asked again");
-      if (r.pending) bits.push(r.pending + " still waiting");
-      NEWS.note = r.error ? { kind: "bad", text: bits.join(", ") + ". Stopped: " + r.error } : { kind: "ok", text: bits.join(", ") + "." };
-      if (!r.error && NEWS.view === "pending" && !r.pending) NEWS.view = "important";
+      for (let round = 1; round <= 40 && !NEWS.stop; round++) {
+        NEWS.note = { kind: "info", text: "Claude is sorting" + (total ? " (" + total + " done so far)" : "") + ". You can keep reading; Stop ends it after the current batch." };
+        renderEvents();
+        const r = await api("/api/news/classify", {});
+        total += r.classified; missed += r.missed || 0; left = r.pending;
+        if (r.error) { failure = r.error; break; }
+        invalidate();
+        await load();                       // the table and counts fill in as each round finishes
+        if (!r.pending || !r.classified) break;
+      }
     } catch (err) {
-      NEWS.note = { kind: "bad", text: err.message || "Sorting failed." };     // e.g. "run `claude auth login`"
+      failure = err.message || "Sorting failed.";       // e.g. "run `claude auth login`"
     }
-    NEWS.busy = "";
+    const bits = [total + " sorted"];
+    if (missed) bits.push(missed + " skipped by the model, they will be asked again");
+    if (left) bits.push(left + " still waiting");
+    const stopped = NEWS.stop;
+    NEWS.note = failure ? { kind: "bad", text: bits.join(", ") + ". Stopped: " + failure }
+      : { kind: "ok", text: bits.join(", ") + (stopped ? ". Stopped by you." : ".") };
+    if (!failure && NEWS.view === "pending" && !left) NEWS.view = "important";
+    NEWS.busy = ""; NEWS.stop = false;
     invalidate();
     await load();
     loadOverview();
