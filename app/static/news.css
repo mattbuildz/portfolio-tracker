@@ -1,0 +1,94 @@
+/* News and events (news.js): the Events screen, the Overview card and the
+   company News card. Only the app's own tokens, so the dark theme needs no
+   rules of its own. */
+
+/* ---------- the Events screen ---------- */
+.nw-card { margin-bottom: 14px; }
+.nw-top { padding: 16px 20px 14px; }
+.nw-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; }
+.nw-title { margin: 0; font-family: var(--head); font-size: 20px; letter-spacing: -.01em; color: var(--ink); }
+.nw-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.nw-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nw-controls .btn { white-space: nowrap; }
+
+.nw-seg { display: inline-flex; gap: 2px; background: var(--sunken); border-radius: var(--radius-sm); padding: 2px; }
+.nw-seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 4px; }
+.nw-seg button:hover { color: var(--ink); }
+.nw-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.nw-seg .num { color: var(--faint); font-size: 11px; margin-left: 2px; }
+.nw-card .card-head .nw-seg { margin-left: auto; }
+
+.nw-status { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.nw-last { color: var(--faint); }
+.nw-src-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.nw-src-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.nw-src-chip.ok i { background: var(--teal); }
+.nw-src-chip.partial i { background: var(--amber); }
+.nw-src-chip.failed i, .nw-src-chip.off i { background: var(--red); }
+.nw-src-chip > span { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px; }
+.nw-src-chip.failed > span, .nw-src-chip.off > span { color: var(--red); }
+
+.nw-note { margin-top: 12px; padding: 9px 12px; border-radius: var(--radius-sm); font-size: 12.5px; background: var(--sunken); color: var(--body); }
+.nw-note.ok { background: var(--teal-wash); color: var(--teal); }
+.nw-note.bad { background: var(--red-wash); color: var(--red); }
+
+.nw-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1100px) { .nw-grid { grid-template-columns: 1fr; } }
+.nw-list { margin-bottom: 0; overflow: hidden; }
+.nw-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.nw-table th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 11px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.nw-table td { padding: 9px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; color: var(--body); }
+.nw-table th:first-child, .nw-table td:first-child { padding-left: 18px; }
+.nw-table th:last-child, .nw-table td:last-child { padding-right: 18px; }
+.nw-row { cursor: pointer; }
+.nw-row:hover { background: var(--sunken); }
+.nw-row.on { background: var(--blue-wash); }
+.nw-row:focus-visible { outline-offset: -2px; }
+.nw-t { font-weight: 700; color: var(--ink); font-size: 12.5px; white-space: nowrap; }
+.nw-h { color: var(--ink); font-weight: 600; min-width: 220px; }
+.nw-row.skipped .nw-h { color: var(--muted); font-weight: 400; }
+.nw-s { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.nw-d { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.nw-why { color: var(--muted); font-size: 12px; min-width: 160px; max-width: 260px; }
+@media (max-width: 1500px) { .nw-table th.nw-why, .nw-table td.nw-why { display: none; } }
+@media (max-width: 1250px) { .nw-table .nw-s { display: none; } .nw-table th:nth-child(3) { display: none; } }
+.nw-none { color: var(--faint); }
+.nw-empty { color: var(--muted); font-size: 13px; padding: 22px 20px; margin: 0; }
+.nw-detail .nw-empty, .nw-card .card-head + .nw-empty { padding-left: 0; padding-right: 0; }
+.nw-card .card-head + .nw-empty { padding-left: 18px; padding-right: 18px; }
+
+.nw-tag { display: inline-flex; align-items: center; gap: 6px; background: var(--sunken); color: var(--body); border-radius: 5px; font-size: 11.5px; font-weight: 600; padding: 2px 8px; white-space: nowrap; }
+.nw-tag.tk { font-family: var(--mono); color: var(--ink); }
+.nw-tag.imp { color: var(--muted); }
+.nw-dots { display: inline-flex; gap: 3px; vertical-align: middle; }
+.nw-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.nw-dots i.on { background: var(--blue); }
+
+.nw-detail { padding: 18px 20px 20px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; margin-bottom: 0; }
+@media (max-width: 1100px) { .nw-detail { position: static; max-height: none; } }
+.nw-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.nw-dh { margin: 12px 0 4px; font-family: var(--head); font-size: 18px; line-height: 1.3; letter-spacing: -.01em; color: var(--ink); }
+.nw-meta { color: var(--muted); font-size: 12.5px; }
+.nw-lab { margin: 16px 0 3px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.nw-detail p { margin: 0 0 8px; color: var(--ink); font-size: 14px; }
+.nw-detail p.nw-sum { color: var(--body); font-size: 13px; }
+.nw-detail p.nw-empty { color: var(--muted); font-size: 13px; padding: 10px 0 0; }
+.nw-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.nw-actions a.btn { text-decoration: none; display: inline-block; }
+.nw-art { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.nw-art p { color: var(--body); font-size: 13.5px; line-height: 1.6; }
+.nw-art.bad { color: var(--red); font-size: 13px; background: var(--red-wash); border: 0; border-radius: var(--radius-sm); padding: 10px 12px; }
+
+/* ---------- compact list: the Overview card and a company's News ---------- */
+.ov-news, .co-news { margin-bottom: 14px; }
+.ov-news .card-head .btn, .co-news .card-head .btn { padding: 5px 11px; font-size: 12px; }
+.nw-list-compact { display: block; padding: 0 18px 6px; }
+.nw-item { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-top: 1px solid var(--line-soft); padding: 11px 0 12px; color: inherit; }
+.nw-item:first-child { border-top: 0; }
+.nw-item:hover .nw-item-h { color: var(--blue); }
+.nw-item-meta { display: block; font-size: 12px; color: var(--faint); }
+.nw-item-meta b { color: var(--ink); font-weight: 700; }
+.nw-item-h { display: block; margin: 2px 0 6px; font-weight: 600; color: var(--ink); font-size: 14px; line-height: 1.35; }
+.nw-item .nw-chips { min-height: 20px; }
+.nw-foot { padding: 4px 18px 14px; }
+.ov-news .nw-empty, .co-news .nw-empty { padding-top: 6px; }

@@ -168,7 +168,8 @@ function renderCompany() {
 function companyTabs() {
   const tabs = [["overview", "Overview"]];
   if (PROFILE && PROFILE.report && (PROFILE.report.sections || []).length) tabs.push(["report", "Report"]);
-  if (hasOutlook(PROFILE)) tabs.splice(1, 0, ["outlook", "Outlook"]);
+  tabs.splice(1, 0, ["financials", "Financials"]);                        // financials.js
+  if (hasOutlook(PROFILE)) tabs.splice(2, 0, ["outlook", "Outlook"]);
   if (PROFILE && Array.isArray(PROFILE.sources) && PROFILE.sources.length) tabs.push(["sources", "Sources"]);
   return tabs;
 }
@@ -216,12 +217,15 @@ function renderCompanyBody() {
   if (COMPANY_TAB === "report") body.innerHTML = renderReport(PROFILE);
   else if (COMPANY_TAB === "sources") body.innerHTML = renderSources(PROFILE);
   else if (COMPANY_TAB === "outlook") body.innerHTML = outlookSections(PROFILE);
+  else if (COMPANY_TAB === "financials") renderFinancials(body);           // financials.js
   else {
     body.innerHTML = '<section class="card co-price" id="co-price"></section>' +
+      '<section class="card co-news" id="co-news"></section>' +
       (PROFILE === undefined ? "" : PROFILE ? profileSections(PROFILE) : noProfile()) +
       '<section class="card co-section" id="co-transcript"></section>';
     renderTranscript();
     if (typeof renderPrice === "function") renderPrice();                  // price.js
+    if (typeof renderNews === "function") renderNews();                    // news.js
   }
 }
 

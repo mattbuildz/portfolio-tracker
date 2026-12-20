@@ -1,0 +1,104 @@
+/* Financials tab: filed SEC numbers, six small charts, a drawer of sources.
+   Colours come from the app's tokens, so the dark theme needs only a few lines. */
+
+.fin { display: block; }
+.fin-note { padding: 18px 20px; }
+.fin-msg { margin: 0; color: var(--body); font-size: 14px; line-height: 1.5; }
+.fin-msg b { color: var(--ink); }
+
+/* what the two chips mean + the Quarterly / Yearly switch */
+.fin-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 0 0 14px; font-size: 13px; color: var(--body); }
+.fin-key > span { display: inline-flex; align-items: center; gap: 8px; }
+.fin-chip {
+  display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap;
+}
+.fin-chip.sec { background: var(--teal-wash); color: var(--teal); }
+.fin-chip.calc { background: var(--blue-wash); color: var(--blue-ink); }
+.fin-seg { margin-left: auto; display: inline-flex; gap: 2px; padding: 2px; background: var(--sunken); border-radius: var(--radius-sm); }
+.fin-seg button { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 5px 14px; border-radius: 4px; }
+.fin-seg button:hover { color: var(--ink); }
+.fin-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+
+.fin-stale { margin: 0 0 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--amber-wash); color: var(--amber-ink); font-size: 13px; }
+
+/* the six charts */
+.fin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.fin-card { padding: 14px 16px 8px; min-width: 0; }
+.fin-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.fin-title { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--ink); letter-spacing: -.005em; }
+.fin-sub { margin-top: 2px; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.fin-chips { display: flex; gap: 4px; flex-shrink: 0; }
+.fin-plot { position: relative; margin: 6px -2px 0; }
+.fin-plot svg { display: block; width: 100%; height: auto; }
+.fin-x { font-family: var(--mono); font-size: 10px; }
+.fin-val { font-size: 10.5px; fill: var(--ink); font-family: var(--mono); }
+
+.fin-bar { stroke: var(--blue); stroke-width: 1; }
+.fin-bar.sec { fill: var(--blue); }
+.fin-bar.calc { fill: var(--blue-wash); fill: color-mix(in srgb, var(--blue) 30%, var(--card)); }
+.fin-bar.unadj { stroke-dasharray: 3 2; }
+.fin-bar.on { stroke: var(--ink); stroke-width: 1.5; }
+.fin-hit { fill: transparent; cursor: pointer; }
+
+.fin-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fin-line.fin-line-a, .fin-dot.fin-line-a { stroke: var(--ink); }
+.fin-line.fin-line-b, .fin-dot.fin-line-b { stroke: var(--blue); }
+.fin-dot { fill: var(--card); stroke-width: 1.6; }
+.fin-dot.fin-line-a { fill: var(--ink); }
+.fin-dot.fin-line-b { fill: var(--blue); }
+.fin-endlab, .fin-serlab { font-size: 10.5px; font-family: var(--mono); font-weight: 600; stroke: none; }
+.fin-endlab.fin-line-a, .fin-serlab.fin-line-a { fill: var(--ink); }
+.fin-endlab.fin-line-b, .fin-serlab.fin-line-b { fill: var(--blue); }
+.fin-serlab { font-weight: 500; font-family: inherit; }
+.fin-cursor { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 3; }
+
+/* tooltip: reuses .ov-tip from shell.css, a little wider, with room for sources */
+.fin-tip { min-width: 230px; max-width: 290px; line-height: 1.5; }
+.fin-tip-how { margin-top: 5px; color: var(--chrome-ink); font-size: 11.5px; line-height: 1.45; }
+.fin-tip-how .fin-chip { margin-right: 4px; font-size: 10.5px; padding: 0 6px; }
+.fin-tip .fin-chip.sec { background: var(--teal-wash); color: var(--teal); }
+.fin-tip .fin-chip.calc { background: var(--blue-wash); color: var(--blue-ink); }
+/* .ov-tip div is a flex row (label ... value); these two are paragraphs */
+.ov-tip .fin-tip-how, .ov-tip .fin-tip-src { display: block; }
+.fin-tip-src { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--chrome-line); color: var(--chrome-mute); font-size: 11px; font-family: var(--mono); overflow-wrap: anywhere; }
+.fin-tip-click { display: block; margin-top: 2px; color: var(--chrome-mute); font-family: inherit; }
+
+/* newest figure and the fiscal year */
+.fin-summary { padding: 14px 18px; margin-bottom: 14px; border-color: var(--ink); }
+.fin-sum-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; color: var(--ink); }
+.fin-sum-how { color: var(--body); font-size: 13.5px; }
+.fin-sum-links { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; font-family: var(--mono); }
+.fin-sum-links a, .fin-tile-src a, .fin-table a, .fin-foot a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+.fin-year { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.fin-year-h { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.fin-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.fin-tile-l { font-size: 12.5px; color: var(--muted); }
+.fin-tile-v { font-size: 22px; font-weight: 700; color: var(--ink); margin: 2px 0 4px; letter-spacing: -.01em; }
+.fin-tile-s { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fin-tile-src { margin-top: 4px; font-size: 11px; font-family: var(--mono); display: flex; flex-direction: column; }
+
+/* sources drawer */
+.fin-sources { margin-bottom: 10px; scroll-margin-top: 70px; }
+.fin-sources > summary { display: flex; align-items: center; gap: 12px; padding: 13px 18px; cursor: pointer; list-style: none; }
+.fin-sources > summary::-webkit-details-marker { display: none; }
+.fin-sources > summary::before { content: ""; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; transition: transform .15s ease; }
+.fin-sources[open] > summary::before { transform: rotate(90deg); }
+.fin-sources[open] > summary { border-bottom: 1px solid var(--line-soft); }
+.fin-src-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 18px; font-size: 13px; color: var(--body); }
+.fin-src-tools select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); }
+.fin-src-scroll { max-height: 440px; overflow: auto; border-top: 1px solid var(--line-soft); }
+.fin-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.fin-table th { position: sticky; top: 0; background: var(--sunken); text-align: left; font-weight: 600; color: var(--muted); padding: 7px 12px; white-space: nowrap; z-index: 1; }
+.fin-table td { padding: 6px 12px; border-top: 1px solid var(--line-soft); color: var(--body); vertical-align: top; }
+.fin-table th.r, .fin-table td.r { text-align: right; }
+.fin-table td.num, .fin-table td.tag { white-space: nowrap; }
+.fin-table td.tag { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+.fin-table tr.hl td { background: var(--blue-wash); }
+.fin-foot { margin: 6px 2px 24px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+@media (max-width: 560px) {
+  .fin-seg { margin-left: 0; }
+  .fin-sum-links { margin-left: 0; }
+}
+
+.fin-refresh { margin-left: 8px; padding: 5px 11px; font-size: 12px; }

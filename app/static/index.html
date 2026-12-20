@@ -695,6 +695,8 @@
 <link rel="stylesheet" href="/company.css">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/shell.css">
+<link rel="stylesheet" href="/financials.css">
+<link rel="stylesheet" href="/news.css">
 <link rel="stylesheet" href="/chat.css">
 <script>
   // Runs before first paint so a dark page never flashes white.
@@ -765,6 +767,9 @@
   <button role="tab" id="tab-watch" aria-controls="panel-watch" aria-selected="false" title="Watchlist" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
     <span class="rl">Watchlist</span><span class="tab-count" id="tab-watch-count">0</span></button>
+  <button role="tab" id="tab-events" aria-controls="panel-events" aria-selected="false" title="Events">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h13M4 12h8M4 18h8M17 14v6M14 17h6"/></svg>
+    <span class="rl">Events</span></button>
   <button role="tab" id="tab-cal" aria-controls="panel-cal" aria-selected="false" title="Calendar" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
     <span class="rl">Calendar</span></button>
@@ -874,6 +879,8 @@
         <div class="weights" id="weights"></div>
       </section>
     </div>
+
+      <section class="card ov-news" id="ov-news" aria-labelledby="ov-news-label"></section>
 
       <section class="card" aria-labelledby="positions-label">
         <div class="card-head">
@@ -1124,6 +1131,9 @@
     </section>
   </div>
 
+  <!-- ============================= EVENTS ============================= -->
+  <div role="tabpanel" id="panel-events" aria-labelledby="tab-events" hidden></div>
+
   <!-- ============================ CALENDAR ============================ -->
   <div role="tabpanel" id="panel-cal" aria-labelledby="tab-cal" hidden>
     <section class="card" aria-labelledby="cal-label">
@@ -1328,9 +1338,11 @@
 <script src="/company.js"></script>
 <script src="/report.js"></script>
 <script src="/price.js"></script>
+<script src="/financials.js"></script>
 <script src="/performance.js"></script>
 <script src="/watchlist.js"></script>
 <script src="/calendar.js"></script>
+<script src="/news.js"></script>
 <script src="/overview.js"></script>
 <script src="/shell.js"></script>
 <script src="/chat.js"></script>

@@ -15,6 +15,10 @@ Environment variables, all optional:
   PORTFOLIO_SNAPSHOT_FILE   where the Markdown status export goes (snapshot.py).
   PORTFOLIO_VAULT_DIR       the research folder behind the watchlist (vault.py).
   PORTFOLIO_NO_SNAPSHOT     set: never write that export.
+  FINNHUB_API_KEY           the key for the news source Finnhub (news.py).
+  PORTFOLIO_NEWS_VENV       virtualenv with trafilatura for article text
+                            (default data/venv-news; none: a plain extractor).
+  PORTFOLIO_NEWS_MODEL      model for "Sort with Claude" (default haiku).
   PORTFOLIO_IDLE_MINUTES    exit after this long without a request; 0 = never.
   PORTFOLIO_NO_BROWSER      set: do not open a browser tab on start.
   PORTFOLIO_NO_APP_INSTALL  set: do not install the desktop launcher.
@@ -48,9 +52,11 @@ import bonds
 import chat
 import history
 import launcher
+import news
 import positions
 import returns
 import prices as price_source
+import sec
 import snapshot
 import store
 import transcripts
@@ -326,6 +332,21 @@ def with_watched(state: dict, tickers: list[str]) -> list[str]:
     return tickers + [t for t in watched_tickers(state) if t not in tickers]
 
 
+def news_scope() -> dict:
+    """The companies whose news the app follows: what the active portfolio holds
+    (bonds left out: they have no news) plus every researched company that is
+    not set aside. {"companies": {ticker: name}}."""
+    state = store.load()
+    parked = set(store.bond_specs(state))
+    companies = {h["ticker"]: h["name"] for h in store.holdings(store.active_portfolio(state))
+                 if h["ticker"] not in parked and h["shares"] > positions.DUST}
+    hidden = set(store.watch_hidden(state))
+    for c in vault.companies():
+        if c["ticker"] not in hidden:
+            companies.setdefault(c["ticker"], c.get("name") or c["ticker"])
+    return {"companies": companies}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "PortfolioLocal/0.1"
 
@@ -377,6 +398,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("shell.js", "text/javascript; charset=utf-8")
         if route == "/price.js":
             return self._file("price.js", "text/javascript; charset=utf-8")
+        if route == "/financials.js":
+            return self._file("financials.js", "text/javascript; charset=utf-8")
+        if route == "/financials.css":
+            return self._file("financials.css", "text/css; charset=utf-8")
         if route == "/overview.js":
             return self._file("overview.js", "text/javascript; charset=utf-8")
         if route == "/report.js":
@@ -393,6 +418,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("chat.js", "text/javascript; charset=utf-8")
         if route == "/chat.css":
             return self._file("chat.css", "text/css; charset=utf-8")
+        if route == "/news.js":
+            return self._file("news.js", "text/javascript; charset=utf-8")
+        if route == "/news.css":
+            return self._file("news.css", "text/css; charset=utf-8")
         if route == "/api/chat/status":
             return self._json(chat.status())
         if route in ("/favicon.svg", "/favicon.ico"):
@@ -424,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
                                             set(store.bond_specs(state))))
         query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
         ticker = str(query.get("ticker", "")).strip().upper()
+        if route in ("/api/news", "/api/news/article"):
+            return news.handle_get(self, route, query, news_scope)
         if route == "/api/company":
             return self._json({"ticker": ticker,
                                "profile": vault.profile(ticker) or store.company_profile(ticker)})
@@ -433,6 +464,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "bad ticker"}, 400)
             bars = history.fetch_bars(ticker, regular_hours=True)
             return self._json({"ticker": ticker, "bars": sorted(bars.items()) if bars else []})
+        if route == "/api/financials":
+            # Filed numbers from SEC EDGAR, with the filing each came from.
+            if not store.TICKER.fullmatch(ticker):
+                return self._json({"error": "bad ticker"}, 400)
+            return self._json(sec.financials(ticker, force=query.get("refresh") == "1"))
         if route == "/api/transcript":
             # Without a quarter: what can be offered. With one: the cached copy,
             # or null — reading never spends an API call; only the POST does.
@@ -480,6 +516,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"doc": doc})
         if route.startswith("/api/chat"):
             return chat.handle_post(self, route, body, state_payload)
+        if route.startswith("/api/news"):
+            return news.handle_post(self, route, body, news_scope)
         if route == "/api/key":
             try:
                 transcripts.save_key(str(body.get("key", "")))
@@ -818,7 +856,10 @@ def main() -> None:
     if not os.environ.get("PORTFOLIO_NO_BROWSER"):
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
-        ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+        class Server(ThreadingHTTPServer):
+            request_queue_size = 128      # a page load opens ~25 connections at once; the default queue of 5 drops some
+
+        Server((HOST, PORT), Handler).serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.")
 

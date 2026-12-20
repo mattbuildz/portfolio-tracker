@@ -137,9 +137,9 @@ function renderPerformance() {
   const rate = d.dates.map(x => ((1 + PERF_RATE / 100) ** ((Date.parse(x) - t0) / 864e5 / 365) - 1) * 100);
   const returns = [
     { key: "portfolio", label: "Your portfolio", color: "var(--blue)", width: 2.6, values: d.portfolio },
-    { key: "S&P 500", label: "S&P 500", color: TEAL },
-    { key: "NASDAQ 100", label: "NASDAQ 100", color: RED },
     { key: "SMH", label: "SMH", color: "#E08A00" },
+    { key: "NASDAQ 100", label: "NASDAQ 100", color: RED },
+    { key: "S&P 500", label: "S&P 500", color: TEAL },
     { key: "rate", label: "Flat " + PERF_RATE + "% a year", color: "var(--muted)", dash: "5 4", values: rate },
   ].map(l => ({ ...l, values: l.values || d.benchmarks[l.key] })).filter(l => l.values);
 
