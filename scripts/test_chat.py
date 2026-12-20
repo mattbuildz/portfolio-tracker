@@ -120,6 +120,18 @@ assert cmd[cmd.index("--resume") + 1] == "11111111-2222-3333-4444-555555555555"
 assert cmd[-2:] == ["--add-dir", "/notes"]
 assert "--resume" not in chat.build_command("/bin/claude", "SYS") and "--add-dir" not in chat.build_command("/bin/claude", "SYS")
 assert "hi" not in cmd                                       # the message goes in on stdin
+assert "--model" not in cmd                                  # no picker choice: Claude Code's own default
+assert chat.build_command("/bin/claude", "SYS", None, None, "sonnet")[-2:] == ["--model", "sonnet"]
+for bad_model in ("gpt-4", "opus --dangerously-skip-permissions", "../x"):
+    try:
+        chat.start("hi", None, {}, bad_model)
+        raise AssertionError("an unknown model was accepted")
+    except ValueError:
+        pass
+ue = chat.usage_event({"usage": {"input_tokens": 5, "output_tokens": 7},
+                       "modelUsage": {"claude-sonnet-x": {"outputTokens": 7, "contextWindow": 200000},
+                                      "claude-haiku-y": {"outputTokens": 1, "contextWindow": 200000}}}, None)
+assert ue["model"] == "claude-sonnet-x" and ue["window"] == 200000
 
 # ---- context from the app's own state ----
 state = server.state_payload()
@@ -146,7 +158,7 @@ p.feed(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 5,
                                                               "cache_creation_input_tokens": 200, "output_tokens": 95}, "content": []}}))
 evs = p.feed(json.dumps({"type": "result", "is_error": False, "session_id": "s", "usage": {"input_tokens": 9, "cache_read_input_tokens": 2000,
                          "cache_creation_input_tokens": 300, "output_tokens": 150}, "modelUsage": {"m": {"contextWindow": 200000}}}))
-assert evs[0] == {"type": "usage", "context": 1300, "window": 200000, "input": 2309, "output": 150} and evs[1]["type"] == "done", evs
+assert evs[0] == {"type": "usage", "context": 1300, "window": 200000, "input": 2309, "output": 150, "model": "m"} and evs[1]["type"] == "done", evs
 (r,) = chat.StreamParser().feed(json.dumps({"type": "rate_limit_event", "rate_limit_info": {
     "status": "allowed_warning", "rateLimitType": "five_hour", "utilization": 0.82, "resetsAt": 1800000000}}))
 assert r == {"type": "rate", "kind": "five_hour", "status": "allowed_warning", "utilization": 0.82, "resets_at": 1800000000, "overage": False}, r

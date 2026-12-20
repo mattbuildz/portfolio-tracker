@@ -125,7 +125,25 @@
   /* bar fill 0..1 and a tone for a usage fraction */
   const meterTone = (f) => (f >= 0.9 ? "hot" : f >= 0.75 ? "warm" : "ok");
 
-  const api = { renderMarkdown, inline, splitLines, toolLabel, fmtTokens, resetText, meterTone };
+  /* The list of saved chats. A title is the first question, cut short. */
+  const chatTitle = (text) => {
+    const t = String(text || "").replace(/\s+/g, " ").trim();
+    return !t ? "New chat" : t.length > 60 ? t.slice(0, 57).trimEnd() + "…" : t;
+  };
+  /* The chat goes to the top of the list, newest first, and the list is capped. */
+  function upsertChat(list, chat, max) {
+    return [chat].concat(list.filter((c) => c.id !== chat.id)).sort((a, b) => b.updated - a.updated).slice(0, max || 60);
+  }
+  /* "Today 14:05", "Yesterday 09:30", "12 Dec" */
+  function whenText(ms, now) {
+    const d = new Date(ms), n = new Date(now === undefined ? Date.now() : now);
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const clock = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const diff = Math.round((day(n) - day(d)) / 86400000);
+    return diff === 0 ? "Today " + clock : diff === 1 ? "Yesterday " + clock : d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" });
+  }
+
+  const api = { renderMarkdown, inline, splitLines, toolLabel, fmtTokens, resetText, meterTone, chatTitle, upsertChat, whenText };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 
@@ -137,23 +155,49 @@
     "Which positions are furthest from their target weight, and what does the research say about them?",
     "What should I check before the next earnings report of my largest position?",
   ];
-  let sessionId = null, messages = [], busy = false, ready = null, checking = false;
-  let panel, list, input, sendBtn, note, noteText, newBtn, openBtn, stopTimer, meter;
+  const CHATS_KEY = "analyst-chats", MAX_CHATS = 60, MODEL_KEY = "analyst-model";
+  const MODELS = [["", "Default model"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]];
+  let modelPick = ""; try { modelPick = localStorage.getItem(MODEL_KEY) || ""; } catch (e) { /* ignore */ }
+  if (!MODELS.some((m) => m[0] === modelPick)) modelPick = "";
+  const blank = () => ({ id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), sessionId: null, title: "", updated: 0, messages: [], usage: { context: 0, input: 0, output: 0 } });
+  let cur = blank(), chats = [], showHistory = false;
+  let busy = false, ready = null, checking = false;
+  let panel, list, input, sendBtn, note, noteText, newBtn, openBtn, stopTimer, meter, histBtn;
   const RATE_KEY = "analyst-limits", WINDOW_KEY = "analyst-window";
-  let usage = { context: 0, input: 0, output: 0 };
   let ctxWindow = Number(localStorage.getItem(WINDOW_KEY)) || 0;
   let limits = {};                     // rate-limit kind -> last reading ("five_hour", "seven_day", ...)
   try { limits = JSON.parse(localStorage.getItem(RATE_KEY) || "{}") || {}; } catch (e) { limits = {}; }
 
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 
-  function save() {
-    try { sessionStorage.setItem(KEY, JSON.stringify({ sessionId, usage, messages: messages.filter((m) => m.text).map((m) => ({ role: m.role, text: m.text, error: m.error, note: m.note })) })); } catch (e) { /* private mode */ }
+  /* Every chat is kept in this browser (localStorage), under this address, so the
+     demo and the real app keep separate lists. Claude Code keeps the thread
+     itself; we keep the words, so a chat can be shown and picked up again. */
+  function slim(m) { return { role: m.role, text: m.text, error: m.error, note: m.note }; }
+  function persist() {
+    let keep = chats.slice();
+    for (;;) {
+      try { localStorage.setItem(CHATS_KEY, JSON.stringify(keep)); chats = keep; return; }
+      catch (e) { if (keep.length <= 1) return; keep = keep.slice(0, keep.length - 1); }   // full: drop the oldest
+    }
+  }
+  function save(chat) {
+    chat = chat || cur;
+    const msgs = chat.messages.filter((m) => m.text).map(slim);
+    try { sessionStorage.setItem(KEY, JSON.stringify({ id: cur.id })); } catch (e) { /* private mode */ }
+    if (!msgs.length) return;                      // an empty chat is not worth a row
+    const first = msgs.find((m) => m.role === "user");
+    chat.title = chat.title || chatTitle(first && first.text);
+    chat.updated = Date.now();
+    chats = upsertChat(chats, { id: chat.id, sessionId: chat.sessionId, title: chat.title, updated: chat.updated, messages: msgs, usage: chat.usage, model: chat.model || null }, MAX_CHATS);
+    persist();
   }
   function restore() {
+    try { chats = JSON.parse(localStorage.getItem(CHATS_KEY) || "[]").filter((c) => c && c.id && Array.isArray(c.messages)); } catch (e) { chats = []; }
     try {
       const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
-      if (s && Array.isArray(s.messages)) { messages = s.messages; sessionId = s.sessionId || null; if (s.usage) usage = s.usage; }
+      const hit = s && chats.find((c) => c.id === s.id);
+      if (hit) cur = { id: hit.id, sessionId: hit.sessionId || null, title: hit.title, updated: hit.updated, messages: hit.messages.map(slim), usage: hit.usage || { context: 0, input: 0, output: 0 }, model: hit.model || null };
     } catch (e) { /* start empty */ }
   }
 
@@ -175,7 +219,10 @@
 
   function paintAll() {
     list.textContent = "";
-    if (!messages.length) {
+    panel.classList.toggle("history", showHistory);
+    histBtn.setAttribute("aria-pressed", String(showHistory));
+    if (showHistory) return paintHistory();
+    if (!cur.messages.length) {
       const empty = el("div", "a-empty");
       empty.appendChild(el("p", "", "Ask about a company, a number or a scenario. The Analyst sees your portfolio and your research notes, and can search the web. It only reads: it never trades or edits a file."));
       for (const q of SUGGESTIONS) {
@@ -186,8 +233,50 @@
       }
       list.appendChild(empty);
     }
-    for (const m of messages) { const n = el("div"); paintMessage(m, n); m.node = n; list.appendChild(n); }
+    for (const m of cur.messages) { const n = el("div"); paintMessage(m, n); m.node = n; list.appendChild(n); }
     toBottom();
+  }
+
+  function paintHistory() {
+    const box = el("div", "a-history");
+    if (!chats.length) {
+      box.appendChild(el("p", "a-hist-empty", "No saved chats yet. Every chat you start here is listed in this view, so you can come back to it."));
+    }
+    for (const c of chats) {
+      const row = el("div", "a-hist-row" + (c.id === cur.id ? " current" : ""));
+      const open = el("button", "a-hist-open");
+      open.type = "button";
+      const n = c.messages.filter((m) => m.role === "user").length;
+      open.appendChild(el("span", "a-hist-title", c.title || "New chat"));
+      open.appendChild(el("span", "a-hist-meta", whenText(c.updated) + " · " + n + (n === 1 ? " question" : " questions")));
+      open.addEventListener("click", () => openChat(c.id));
+      const del = el("button", "a-hist-del");
+      del.type = "button"; del.title = "Delete this chat"; del.setAttribute("aria-label", "Delete chat: " + (c.title || "New chat"));
+      del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      del.addEventListener("click", () => deleteChat(c.id));
+      row.appendChild(open); row.appendChild(del);
+      box.appendChild(row);
+    }
+    list.appendChild(box);
+  }
+
+  function switchTo(next) {
+    if (busy) stop();                              // one answer at a time; the one in flight is cancelled
+    cur = next; showHistory = false;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ id: cur.id })); } catch (e) { /* private mode */ }
+    paintAll(); paintMeter(); autosize();
+  }
+  function openChat(id) {
+    const c = chats.find((x) => x.id === id);
+    if (!c) return;
+    switchTo({ id: c.id, sessionId: c.sessionId || null, title: c.title, updated: c.updated, messages: c.messages.map(slim), usage: c.usage || { context: 0, input: 0, output: 0 }, model: c.model || null });
+    input.focus();
+  }
+  function deleteChat(id) {
+    chats = chats.filter((c) => c.id !== id);
+    persist();
+    if (id === cur.id) { if (busy) stop(); cur = blank(); try { sessionStorage.setItem(KEY, JSON.stringify({ id: cur.id })); } catch (e) { /* ignore */ } paintMeter(); }
+    paintAll();
   }
 
   function setBusy(on) {
@@ -244,9 +333,8 @@
   }
 
   function newChat() {
-    if (busy) stop();
-    messages = []; sessionId = null; usage = { context: 0, input: 0, output: 0 };
-    save(); paintAll(); paintMeter(); input.value = ""; autosize(); input.focus();
+    switchTo(blank());
+    input.value = ""; autosize(); input.focus();
   }
 
   function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; }
@@ -263,12 +351,12 @@
   function paintMeter() {
     if (!meter) return;
     const win = ctxWindow || 0;
-    if (usage.context && win) {
-      const f = usage.context / win;
-      setCell("m-ctx", "Context window", fmtTokens(usage.context) + " / " + fmtTokens(win) + " · " + Math.round(f * 100) + "%", f, meterTone(f),
+    if (cur.usage.context && win) {
+      const f = cur.usage.context / win;
+      setCell("m-ctx", "Context window", fmtTokens(cur.usage.context) + " / " + fmtTokens(win) + " · " + Math.round(f * 100) + "%", f, meterTone(f),
         "What the model had in view on its last call, against the model's context window. A long chat fills it up.");
     } else {
-      setCell("m-ctx", "Context window", usage.context ? fmtTokens(usage.context) : "—", null, "", "Appears after the first answer.");
+      setCell("m-ctx", "Context window", cur.usage.context ? fmtTokens(cur.usage.context) : "—", null, "", "Appears after the first answer.");
     }
     const five = limits.five_hour;
     const live = five && (!five.resets_at || five.resets_at * 1000 > Date.now());
@@ -284,8 +372,9 @@
     }
     const week = limits.seven_day;
     const weekOn = week && week.utilization !== null && week.utilization !== undefined && (!week.resets_at || week.resets_at * 1000 > Date.now());
-    meter.querySelector(".m-line").textContent = usage.input || usage.output
-      ? "This chat: " + fmtTokens(usage.input) + " read · " + fmtTokens(usage.output) + " written" + (weekOn ? " · week " + Math.round(week.utilization * 100) + "%" : "")
+    const modelTxt = cur.model ? " · " + cur.model.replace(/^claude-/, "") : "";
+    meter.querySelector(".m-line").textContent = cur.usage.input || cur.usage.output
+      ? "This chat: " + fmtTokens(cur.usage.input) + " read · " + fmtTokens(cur.usage.output) + " written" + modelTxt + (weekOn ? " · week " + Math.round(week.utilization * 100) + "%" : "")
       : (weekOn ? "Week: " + Math.round(week.utilization * 100) + "% used" : "Tokens used in this chat appear here.");
     meter.querySelector(".m-line").title = "“Read” counts everything the model reads each turn, cached text included, so it grows faster than the chat is long.";
   }
@@ -295,25 +384,29 @@
     if (busy) return stop();
     if (!text || !ready) return;
     input.value = ""; autosize();
-    messages.push({ role: "user", text });
+    const chat = cur;                              // the answer belongs to this chat, even if you open another meanwhile
+    chat.messages.push({ role: "user", text });
     const reply = { role: "assistant", text: "", live: true, status: "" };
-    messages.push(reply);
-    paintAll();
+    chat.messages.push(reply);
+    showHistory = false; paintAll();
+    save(chat);
     setBusy(true);
 
     let paint = false;
     const repaint = () => {
       if (paint) return;
       paint = true;
-      requestAnimationFrame(() => { paint = false; const stick = nearBottom(); paintMessage(reply, reply.node); if (stick) toBottom(); });
+      requestAnimationFrame(() => { paint = false; if (chat !== cur || !reply.node || !reply.node.isConnected) return; const stick = nearBottom(); paintMessage(reply, reply.node); if (stick) toBottom(); });
     };
     const handle = (ev) => {
       if (ev.type === "delta") { reply.status = ""; reply.text += ev.text; }
       else if (ev.type === "tool") reply.status = toolLabel(ev.name, ev.detail);
       else if (ev.type === "usage") {
-        usage = { context: ev.context || 0, input: usage.input + (ev.input || 0), output: usage.output + (ev.output || 0) };
+        if (ev.model) chat.model = ev.model;
+        chat.usage = { context: ev.context || 0, input: chat.usage.input + (ev.input || 0), output: chat.usage.output + (ev.output || 0) };
         if (ev.window) { ctxWindow = ev.window; try { localStorage.setItem(WINDOW_KEY, String(ev.window)); } catch (e) { /* ignore */ } }
-        paintMeter(); return;
+        if (chat === cur) paintMeter();
+        return;
       }
       else if (ev.type === "rate") {
         if (ev.kind) {
@@ -322,11 +415,11 @@
         }
         paintMeter(); return;
       }
-      else if (ev.type === "done") { if (ev.session_id) sessionId = ev.session_id; }
+      else if (ev.type === "done") { if (ev.session_id) chat.sessionId = ev.session_id; }
       else if (ev.type === "cancelled") reply.note = "Stopped.";
       else if (ev.type === "error") {
         reply.error = ev.message || "Something went wrong.";
-        if (ev.code === "session") sessionId = null;
+        if (ev.code === "session") chat.sessionId = null;
         if (ev.code === "auth" || ev.code === "billing") { ready = false; setNote(ev.message, true); }
       } else return;
       repaint();
@@ -335,7 +428,7 @@
     try {
       const res = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, session_id: sessionId }),
+        body: JSON.stringify({ message: text, session_id: chat.sessionId, model: modelPick }),
       });
       if (!res.ok || !res.body) {
         let msg = "The server refused the request.";
@@ -357,10 +450,9 @@
     }
     reply.live = false; reply.status = "";
     if (!reply.text && !reply.error && !reply.note) reply.error = "No answer came back.";
-    paintMessage(reply, reply.node);
-    save();
-    setBusy(false);
-    input.focus();
+    if (chat === cur && reply.node && reply.node.isConnected) paintMessage(reply, reply.node);
+    save(chat);
+    if (chat === cur) { setBusy(false); input.focus(); }
   }
 
   function build() {
@@ -379,6 +471,7 @@
     panel.setAttribute("aria-label", "Analyst"); panel.setAttribute("aria-hidden", "true"); panel.setAttribute("inert", "");
     panel.innerHTML =
       '<div class="a-head"><h2>Analyst</h2>' +
+      '<button type="button" class="a-hist" aria-pressed="false" title="Your earlier chats">History</button>' +
       '<button type="button" class="a-new">New chat</button>' +
       '<button type="button" class="a-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="a-note" hidden><span></span><button type="button">Check again</button></div>' +
@@ -388,18 +481,24 @@
       '<div class="m-cell" id="m-5h"><div class="m-top"><span></span><b></b></div><div class="m-bar"><i></i></div></div>' +
       '<div class="m-line"></div></div>' +
       '<form class="a-form"><textarea rows="1" aria-label="Question" placeholder="Ask about a company, a number or a scenario"></textarea>' +
-      '<div class="a-foot"><span class="a-chip">Sees: portfolio, research notes</span><span class="a-chip">Claude, subscription</span>' +
+      '<div class="a-foot"><select class="a-model" aria-label="Model" title="Which Claude model answers. Default = whatever Claude Code picks for your plan.">' +
+      MODELS.map((m) => '<option value="' + m[0] + '">' + m[1] + "</option>").join("") + "</select>" +
+      '<span class="a-chip">Sees: portfolio, research notes</span><span class="a-chip">Subscription</span>' +
       '<button type="submit" class="a-send" aria-label="Send" title="Send">' +
       '<svg class="i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>' +
       '<svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button></div></form>';
     document.body.appendChild(panel);
     list = panel.querySelector(".a-list"); input = panel.querySelector("textarea");
     sendBtn = panel.querySelector(".a-send"); note = panel.querySelector(".a-note");
-    noteText = note.querySelector("span"); newBtn = panel.querySelector(".a-new"); meter = panel.querySelector(".a-meter");
+    noteText = note.querySelector("span"); newBtn = panel.querySelector(".a-new"); histBtn = panel.querySelector(".a-hist"); meter = panel.querySelector(".a-meter");
 
     openBtn.addEventListener("click", () => (panel.classList.contains("open") ? close() : open()));
     panel.querySelector(".a-close").addEventListener("click", close);
     newBtn.addEventListener("click", newChat);
+    const sel = panel.querySelector(".a-model");
+    sel.value = modelPick;
+    sel.addEventListener("change", () => { modelPick = sel.value; try { localStorage.setItem(MODEL_KEY, modelPick); } catch (e) { /* ignore */ } paintMeter(); });
+    histBtn.addEventListener("click", () => { showHistory = !showHistory; paintAll(); });
     note.querySelector("button").addEventListener("click", checkStatus);
     panel.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); send(); });
     input.addEventListener("input", autosize);

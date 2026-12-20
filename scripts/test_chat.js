@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("assert");
 const path = require("path");
-const { renderMarkdown, inline, splitLines, toolLabel, fmtTokens, resetText, meterTone } = require(path.join(__dirname, "..", "app", "static", "chat.js"));
+const { renderMarkdown, inline, splitLines, toolLabel, fmtTokens, resetText, meterTone, chatTitle, upsertChat, whenText } = require(path.join(__dirname, "..", "app", "static", "chat.js"));
 
 // Nothing the model writes becomes markup.
 assert.strictEqual(renderMarkdown("<script>alert(1)</script>"), "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>");
@@ -49,5 +49,21 @@ assert.strictEqual(resetText(0), "");
 assert.strictEqual(resetText(1000, 2000 * 1000), "");                       // already passed
 assert.ok(/in 2 h 10 min$/.test(resetText(1000 + 130 * 60, 1000 * 1000)));
 assert.deepStrictEqual([meterTone(0.2), meterTone(0.75), meterTone(0.95)], ["ok", "warm", "hot"]);
+
+// The list of saved chats: a title from the first question, newest first, capped.
+assert.strictEqual(chatTitle("  Which   of my holdings\n gain? "), "Which of my holdings gain?");
+assert.strictEqual(chatTitle(""), "New chat");
+assert.strictEqual(chatTitle("x".repeat(100)).length, 58);
+assert.ok(chatTitle("x".repeat(100)).endsWith("…"));
+let saved = upsertChat([], { id: "a", updated: 1 });
+saved = upsertChat(saved, { id: "b", updated: 3 });
+saved = upsertChat(saved, { id: "a", updated: 5, title: "again" });          // same chat: replaced, moved to the top
+assert.deepStrictEqual(saved.map((c) => c.id), ["a", "b"]);
+assert.strictEqual(saved[0].title, "again");
+assert.strictEqual(upsertChat(saved, { id: "c", updated: 9 }, 2).length, 2);
+const noon = new Date(2026, 11, 20, 12, 0).getTime();
+assert.ok(whenText(new Date(2026, 11, 20, 9, 5).getTime(), noon).startsWith("Today "));
+assert.ok(whenText(new Date(2026, 11, 19, 9, 5).getTime(), noon).startsWith("Yesterday "));
+assert.ok(!/Today|Yesterday/.test(whenText(new Date(2026, 10, 2).getTime(), noon)));
 
 console.log("test_chat.js: ok");

@@ -160,3 +160,24 @@
 .analyst .a-send.stop .i-stop { display: block; }
 
 @media (max-width: 520px) { .analyst .a-chip { display: none; } }
+
+/* ---------- chat history and model picker ---------- */
+.analyst .a-hist {
+  border: 1px solid var(--line, #EBEDF3); background: var(--card, #fff); color: var(--ink, #181C32);
+  font: inherit; font-size: 13px; font-weight: 600; height: 34px; padding: 0 12px;
+  border-radius: var(--radius-sm, 8px); cursor: pointer;
+}
+.analyst .a-hist:hover, .analyst .a-hist[aria-pressed="true"] { background: var(--blue-wash, #E1F0FF); color: var(--blue-ink, #187DE4); }
+.analyst.history .a-meter, .analyst.history .a-form { display: none; }
+.analyst .a-history { display: flex; flex-direction: column; gap: 6px; }
+.analyst .a-hist-empty { margin: 0; color: var(--muted, #7E8299); }
+.analyst .a-hist-row { display: flex; align-items: stretch; border: 1px solid var(--line, #EBEDF3); border-radius: var(--radius-sm, 8px); background: var(--card, #fff); }
+.analyst .a-hist-row.current { border-color: var(--blue, #3699FF); }
+.analyst .a-hist-row:hover { background: var(--sunken, #F3F6F9); }
+.analyst .a-hist-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 9px 12px; border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; }
+.analyst .a-hist-title { font-weight: 600; color: var(--ink, #181C32); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.analyst .a-hist-meta { font-size: 12px; color: var(--muted, #7E8299); }
+.analyst .a-hist-del { width: 34px; border: 0; background: transparent; color: var(--faint, #9AA0B4); cursor: pointer; border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0; }
+.analyst .a-hist-del:hover { color: var(--red, #B0341F); }
+.analyst .a-hist-del svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.analyst .a-model { font: inherit; font-size: 12px; height: 26px; padding: 0 6px; border: 1px solid var(--line, #EBEDF3); border-radius: 6px; background: var(--card, #fff); color: var(--ink, #181C32); }

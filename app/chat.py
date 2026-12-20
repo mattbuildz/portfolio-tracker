@@ -49,6 +49,7 @@ HEARTBEAT = 5.0
 SESSION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 READ_ONLY_TOOLS = ("Read", "Glob", "Grep", "WebSearch", "WebFetch")
+MODELS = ("opus", "sonnet", "haiku")        # what the page's model picker may ask for; "" = Claude Code's own default
 DENIED_TOOLS = ("Bash", "Write", "Edit", "NotebookEdit", "mcp__*")
 
 # What claude.exe must not inherit. Any key, token or gateway turns a
@@ -115,7 +116,7 @@ def workdir() -> Path:
 
 
 def build_command(exe: str, system_prompt: str, session_id: str | None = None,
-                  add_dirs: list[str] | None = None) -> list[str]:
+                  add_dirs: list[str] | None = None, model: str | None = None) -> list[str]:
     """The argument list. The message itself goes in on stdin, so it can never
     be read as an option and its length is not an argument-size problem."""
     cmd = [exe, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
@@ -127,7 +128,7 @@ def build_command(exe: str, system_prompt: str, session_id: str | None = None,
            "--disallowedTools", ",".join(DENIED_TOOLS),
            "--strict-mcp-config",
            "--permission-mode", "dontAsk"]
-    model = os.environ.get("PORTFOLIO_CHAT_MODEL", "").strip()
+    model = (model or os.environ.get("PORTFOLIO_CHAT_MODEL", "")).strip()
     if model:
         cmd += ["--model", model]
     if session_id:
@@ -316,8 +317,13 @@ def usage_event(result: dict, last_context: int | None) -> dict | None:
     models = result.get("modelUsage")
     if isinstance(models, dict):
         window = max([_num(m.get("contextWindow")) for m in models.values() if isinstance(m, dict)] or [0])
+        # the model that did the most work this turn, by the name Claude Code reports
+        busiest = max(((name, _num(m.get("outputTokens"))) for name, m in models.items() if isinstance(m, dict)),
+                      key=lambda x: x[1], default=None)
+    else:
+        busiest = None
     return {"type": "usage", "context": last_context or read + out, "window": window or None,
-            "input": read, "output": out}
+            "input": read, "output": out, "model": str(busiest[0])[:80] if busiest else None}
 
 
 def rate_event(info) -> dict | None:
@@ -550,7 +556,7 @@ class Run:
             self.close()
 
 
-def start(message: str, session_id: str | None, state: dict) -> Run:
+def start(message: str, session_id: str | None, state: dict, model: str | None = None) -> Run:
     """Begin a run, or raise Unavailable / Busy / ValueError."""
     global _ACTIVE
     message = (message or "").strip()
@@ -560,11 +566,13 @@ def start(message: str, session_id: str | None, state: dict) -> Run:
         raise ValueError(f"The message is longer than {MAX_MESSAGE} characters.")
     if session_id is not None and not SESSION_ID.match(session_id):
         raise ValueError("Unknown conversation id.")
+    if model and model not in MODELS:
+        raise ValueError("Unknown model.")
     exe = claude_bin()
     if exe is None:
         raise Unavailable(NOT_INSTALLED)
     root = vault.root()
-    cmd = build_command(exe, system_prompt(state, root), session_id, [str(root)] if root else None)
+    cmd = build_command(exe, system_prompt(state, root), session_id, [str(root)] if root else None, model or None)
     with _LOCK:
         if _ACTIVE is not None:
             raise Busy("The Analyst is still answering. Wait for it or stop it first.")
@@ -606,7 +614,8 @@ def handle_post(handler, route: str, body: dict, state_fn) -> None:
         return handler._json({"error": "not found"}, 404)
     sid = body.get("session_id")
     try:
-        run = start(str(body.get("message", "")), str(sid) if sid else None, state_fn())
+        run = start(str(body.get("message", "")), str(sid) if sid else None, state_fn(),
+                    str(body.get("model") or "") or None)
     except ValueError as exc:
         return handler._json({"error": str(exc)}, 400)
     except Busy as exc:
