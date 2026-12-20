@@ -77,3 +77,46 @@
     }
   });
 })();
+
+/* Back and Forward. app.js writes an address for every screen (navPush); this
+   reads it back when the browser moves through them, and once on load so a
+   refresh stays where you were. */
+(function () {
+  function go(hash) {
+    const parts = (hash || "").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+    const [name, ticker, tab] = parts;
+    if (name === "company" && ticker) {
+      if (typeof openCompany !== "function") return;
+      const same = typeof COMPANY !== "undefined" && COMPANY === ticker;
+      if (!same) openCompany(ticker, "overview", true);
+      else showTab("company", true);
+      if (typeof setCompanyTab === "function") {
+        // the tab only exists once the profile has loaded; wait for it
+        const want = tab || "overview";
+        let tries = 0;
+        const apply = () => {
+          if (typeof companyTabs === "function" && companyTabs().some(t => t[0] === want)) setCompanyTab(want, true);
+          else if (++tries < 30) setTimeout(apply, 100);
+        };
+        apply();
+      }
+    } else if (name && TABS.includes(name) && !$("tab-" + name).hidden) {
+      showTab(name, true);
+      if (name === "performance" && typeof loadPerformance === "function") loadPerformance();
+    } else {
+      showTab("overview", true);
+    }
+  }
+  window.addEventListener("popstate", () => go(location.hash));
+  $("nav-back").addEventListener("click", () => history.back());
+  $("nav-fwd").addEventListener("click", () => history.forward());
+
+  // on load: wait for the data (a company page draws from it), then open the address
+  if (location.hash && location.hash !== "#/overview") {
+    let tries = 0;
+    const wait = setInterval(() => {
+      if (typeof SERVER !== "undefined" && SERVER) { clearInterval(wait); go(location.hash); }
+      else if (++tries > 100) clearInterval(wait);
+    }, 80);
+  }
+})();

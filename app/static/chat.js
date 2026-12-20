@@ -111,7 +111,21 @@
     return detail ? base + ": " + detail : base + "…";
   };
 
-  const api = { renderMarkdown, inline, splitLines, toolLabel };
+  /* 1234 -> "1.2k", 1234567 -> "1.23M" */
+  const fmtTokens = (n) => !Number.isFinite(n) ? "—" : n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
+  /* "resets 14:20 · in 2 h 10 min" for an epoch-seconds time, or "" once it has passed */
+  function resetText(epoch, nowMs) {
+    if (!epoch) return "";
+    const ms = epoch * 1000 - (nowMs === undefined ? Date.now() : nowMs);
+    if (ms <= 0) return "";
+    const mins = Math.round(ms / 60000), h = Math.floor(mins / 60), m = mins % 60;
+    const clock = new Date(epoch * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return "resets " + clock + " · in " + (h ? h + " h " : "") + m + " min";
+  }
+  /* bar fill 0..1 and a tone for a usage fraction */
+  const meterTone = (f) => (f >= 0.9 ? "hot" : f >= 0.75 ? "warm" : "ok");
+
+  const api = { renderMarkdown, inline, splitLines, toolLabel, fmtTokens, resetText, meterTone };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 
@@ -124,17 +138,22 @@
     "What should I check before the next earnings report of my largest position?",
   ];
   let sessionId = null, messages = [], busy = false, ready = null, checking = false;
-  let panel, list, input, sendBtn, note, noteText, newBtn, openBtn, stopTimer;
+  let panel, list, input, sendBtn, note, noteText, newBtn, openBtn, stopTimer, meter;
+  const RATE_KEY = "analyst-limits", WINDOW_KEY = "analyst-window";
+  let usage = { context: 0, input: 0, output: 0 };
+  let ctxWindow = Number(localStorage.getItem(WINDOW_KEY)) || 0;
+  let limits = {};                     // rate-limit kind -> last reading ("five_hour", "seven_day", ...)
+  try { limits = JSON.parse(localStorage.getItem(RATE_KEY) || "{}") || {}; } catch (e) { limits = {}; }
 
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 
   function save() {
-    try { sessionStorage.setItem(KEY, JSON.stringify({ sessionId, messages: messages.filter((m) => m.text).map((m) => ({ role: m.role, text: m.text, error: m.error, note: m.note })) })); } catch (e) { /* private mode */ }
+    try { sessionStorage.setItem(KEY, JSON.stringify({ sessionId, usage, messages: messages.filter((m) => m.text).map((m) => ({ role: m.role, text: m.text, error: m.error, note: m.note })) })); } catch (e) { /* private mode */ }
   }
   function restore() {
     try {
       const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
-      if (s && Array.isArray(s.messages)) { messages = s.messages; sessionId = s.sessionId || null; }
+      if (s && Array.isArray(s.messages)) { messages = s.messages; sessionId = s.sessionId || null; if (s.usage) usage = s.usage; }
     } catch (e) { /* start empty */ }
   }
 
@@ -226,11 +245,50 @@
 
   function newChat() {
     if (busy) stop();
-    messages = []; sessionId = null;
-    save(); paintAll(); input.value = ""; autosize(); input.focus();
+    messages = []; sessionId = null; usage = { context: 0, input: 0, output: 0 };
+    save(); paintAll(); paintMeter(); input.value = ""; autosize(); input.focus();
   }
 
   function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; }
+
+  function setCell(id, label, value, frac, tone, title) {
+    const c = meter.querySelector("#" + id);
+    c.querySelector("span").textContent = label;
+    c.querySelector("b").textContent = value;
+    const bar = c.querySelector("i");
+    bar.style.width = (frac === null ? 0 : Math.max(2, Math.min(1, frac) * 100)) + "%";
+    bar.className = tone || "";
+    c.title = title || "";
+  }
+  function paintMeter() {
+    if (!meter) return;
+    const win = ctxWindow || 0;
+    if (usage.context && win) {
+      const f = usage.context / win;
+      setCell("m-ctx", "Context window", fmtTokens(usage.context) + " / " + fmtTokens(win) + " · " + Math.round(f * 100) + "%", f, meterTone(f),
+        "What the model had in view on its last call, against the model's context window. A long chat fills it up.");
+    } else {
+      setCell("m-ctx", "Context window", usage.context ? fmtTokens(usage.context) : "—", null, "", "Appears after the first answer.");
+    }
+    const five = limits.five_hour;
+    const live = five && (!five.resets_at || five.resets_at * 1000 > Date.now());
+    if (live && five.utilization !== null && five.utilization !== undefined) {
+      const f = five.utilization;
+      setCell("m-5h", "5-hour limit", Math.round(f * 100) + "%" + (five.status === "rejected" ? " · reached" : ""), f, meterTone(f),
+        (resetText(five.resets_at) || "reading from " + new Date(five.seen).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) +
+        (five.overage ? " · extra usage is on" : ""));
+      meter.querySelector("#m-5h b").textContent += resetText(five.resets_at) ? " · " + resetText(five.resets_at).replace(/ · in .*/, "") : "";
+    } else {
+      setCell("m-5h", "5-hour limit", live ? "warning only" : "no reading yet", null, "",
+        "Claude Code reports this window with some answers. Until it does, there is nothing to show; use /usage in a terminal for the exact figure.");
+    }
+    const week = limits.seven_day;
+    const weekOn = week && week.utilization !== null && week.utilization !== undefined && (!week.resets_at || week.resets_at * 1000 > Date.now());
+    meter.querySelector(".m-line").textContent = usage.input || usage.output
+      ? "This chat: " + fmtTokens(usage.input) + " read · " + fmtTokens(usage.output) + " written" + (weekOn ? " · week " + Math.round(week.utilization * 100) + "%" : "")
+      : (weekOn ? "Week: " + Math.round(week.utilization * 100) + "% used" : "Tokens used in this chat appear here.");
+    meter.querySelector(".m-line").title = "“Read” counts everything the model reads each turn, cached text included, so it grows faster than the chat is long.";
+  }
 
   async function send() {
     const text = input.value.trim();
@@ -252,6 +310,18 @@
     const handle = (ev) => {
       if (ev.type === "delta") { reply.status = ""; reply.text += ev.text; }
       else if (ev.type === "tool") reply.status = toolLabel(ev.name, ev.detail);
+      else if (ev.type === "usage") {
+        usage = { context: ev.context || 0, input: usage.input + (ev.input || 0), output: usage.output + (ev.output || 0) };
+        if (ev.window) { ctxWindow = ev.window; try { localStorage.setItem(WINDOW_KEY, String(ev.window)); } catch (e) { /* ignore */ } }
+        paintMeter(); return;
+      }
+      else if (ev.type === "rate") {
+        if (ev.kind) {
+          limits[ev.kind] = { utilization: ev.utilization, resets_at: ev.resets_at, status: ev.status, overage: ev.overage, seen: Date.now() };
+          try { localStorage.setItem(RATE_KEY, JSON.stringify(limits)); } catch (e) { /* ignore */ }
+        }
+        paintMeter(); return;
+      }
       else if (ev.type === "done") { if (ev.session_id) sessionId = ev.session_id; }
       else if (ev.type === "cancelled") reply.note = "Stopped.";
       else if (ev.type === "error") {
@@ -313,6 +383,10 @@
       '<button type="button" class="a-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="a-note" hidden><span></span><button type="button">Check again</button></div>' +
       '<div class="a-list" aria-live="polite"></div>' +
+      '<div class="a-meter" aria-label="Usage">' +
+      '<div class="m-cell" id="m-ctx"><div class="m-top"><span></span><b></b></div><div class="m-bar"><i></i></div></div>' +
+      '<div class="m-cell" id="m-5h"><div class="m-top"><span></span><b></b></div><div class="m-bar"><i></i></div></div>' +
+      '<div class="m-line"></div></div>' +
       '<form class="a-form"><textarea rows="1" aria-label="Question" placeholder="Ask about a company, a number or a scenario"></textarea>' +
       '<div class="a-foot"><span class="a-chip">Sees: portfolio, research notes</span><span class="a-chip">Claude, subscription</span>' +
       '<button type="submit" class="a-send" aria-label="Send" title="Send">' +
@@ -321,7 +395,7 @@
     document.body.appendChild(panel);
     list = panel.querySelector(".a-list"); input = panel.querySelector("textarea");
     sendBtn = panel.querySelector(".a-send"); note = panel.querySelector(".a-note");
-    noteText = note.querySelector("span"); newBtn = panel.querySelector(".a-new");
+    noteText = note.querySelector("span"); newBtn = panel.querySelector(".a-new"); meter = panel.querySelector(".a-meter");
 
     openBtn.addEventListener("click", () => (panel.classList.contains("open") ? close() : open()));
     panel.querySelector(".a-close").addEventListener("click", close);
@@ -333,7 +407,7 @@
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) send(); }
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && panel.classList.contains("open")) close(); });
-    restore(); paintAll(); setBusy(false);
+    restore(); paintAll(); paintMeter(); setBusy(false);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);

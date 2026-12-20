@@ -296,6 +296,51 @@ def _tool_detail(block_input) -> str:
     return ""
 
 
+def _num(v) -> int:
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else 0
+
+
+def usage_event(result: dict, last_context: int | None) -> dict | None:
+    """Tokens of one finished turn, for the meter above the text box.
+
+    `context` is what the model had in view on its last call of the turn (the
+    page shows it against `window`); `input` counts everything read, cached
+    reads included, because that is what each turn costs the limit."""
+    usage = result.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    read = _num(usage.get("input_tokens")) + _num(usage.get("cache_read_input_tokens")) \
+        + _num(usage.get("cache_creation_input_tokens"))
+    out = _num(usage.get("output_tokens"))
+    window = 0
+    models = result.get("modelUsage")
+    if isinstance(models, dict):
+        window = max([_num(m.get("contextWindow")) for m in models.values() if isinstance(m, dict)] or [0])
+    return {"type": "usage", "context": last_context or read + out, "window": window or None,
+            "input": read, "output": out}
+
+
+def rate_event(info) -> dict | None:
+    """A usage-limit reading (the five-hour window and the weekly ones).
+
+    Claude Code sends it with some responses: `utilization` is the fraction of
+    the window used, `resetsAt` epoch seconds. Either can be missing."""
+    if not isinstance(info, dict):
+        return None
+    pick = lambda *names: next((info[n] for n in names if info.get(n) is not None), None)
+    util = pick("utilization")
+    util = float(util) if isinstance(util, (int, float)) and not isinstance(util, bool) else None
+    if util is not None and util > 1.5:
+        util /= 100                     # a percentage, not a fraction
+    resets = pick("resetsAt", "resets_at")
+    status = str(pick("status") or "")
+    if status == "rejected" and util is None:
+        util = 1.0
+    return {"type": "rate", "kind": str(pick("rateLimitType", "rate_limit_type") or ""), "status": status,
+            "utilization": util, "resets_at": int(resets) if isinstance(resets, (int, float)) else None,
+            "overage": bool(pick("isUsingOverage", "is_using_overage"))}
+
+
 class StreamParser:
     """Turns Claude Code's `--output-format stream-json` lines into page events.
 
@@ -316,6 +361,7 @@ class StreamParser:
         self._text_open = False         # a text block is open: a new one needs a gap before it
         self._partial_text = False
         self._partial_tools = 0
+        self.last_context = None        # tokens the model had in view on its latest call
 
     def _text(self, text: str, new_block: bool) -> dict:
         if new_block and self._any_text:
@@ -339,7 +385,11 @@ class StreamParser:
         if kind == "stream_event":
             return self._partial(obj.get("event") or {})
         if kind == "assistant":
+            self._note_context((obj.get("message") or {}).get("usage"))
             return self._assistant(obj)
+        if kind == "rate_limit_event":
+            event = rate_event(obj.get("rate_limit_info"))
+            return [event] if event else []
         if kind == "result":
             self.finished = True
             if obj.get("is_error"):
@@ -349,8 +399,16 @@ class StreamParser:
                 return [friendly_error(None, str(obj.get("result") or ""))]
             if self.errored:
                 return []
-            return [{"type": "done", "session_id": obj.get("session_id")}]
+            usage = usage_event(obj, self.last_context)
+            return ([usage] if usage else []) + [{"type": "done", "session_id": obj.get("session_id")}]
         return []
+
+    def _note_context(self, usage) -> None:
+        if isinstance(usage, dict):
+            total = sum(_num(usage.get(k)) for k in
+                        ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
+            if total:
+                self.last_context = total
 
     def _partial(self, ev: dict) -> list[dict]:
         et = ev.get("type")

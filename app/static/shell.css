@@ -64,6 +64,14 @@ body { font-feature-settings: "tnum" 0; }
 .search-item .sc { font-size: 11px; color: var(--faint); }
 .search-item.on, .search-item:hover { background: var(--blue-wash); color: var(--ink); }
 
+.nav-arrows { display: flex; gap: 2px; }
+.nav-arrows button {
+  width: 28px; height: 32px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--chrome-mute);
+  display: flex; align-items: center; justify-content: center;
+}
+.nav-arrows button:hover { background: rgba(255,255,255,.1); color: #fff; }
+.nav-arrows svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
 /* ---------- icon rail ---------- */
 .sidenav {
   position: fixed; z-index: 15; left: 0; top: var(--bar); bottom: 0; width: var(--rail);
@@ -192,7 +200,7 @@ dialog::backdrop { background: rgba(21,24,28,.5); }
 
 /* A real table from 1000px up; below that app.css keeps the card-per-position layout. */
 @media (min-width: 1000px) {
-  table.positions.cards { display: table; min-width: 880px; width: 100%; }
+  table.positions.cards { display: table; min-width: 780px; width: 100%; }
   .cards > thead { display: table-header-group; }
   .cards > tbody { display: table-row-group; padding: 0; }
   .cards > thead > tr { display: table-row; padding: 0; border: 0; }
@@ -272,3 +280,32 @@ dialog::backdrop { background: rgba(21,24,28,.5); }
   .search { flex: 1 1 70px; min-width: 0; }
   .topbar .btn { padding: 7px 9px; white-space: nowrap; }
 }
+
+/* ---------- denser tables ----------
+   The columns of a table sit together and take what their content needs; the
+   name column no longer swallows the spare room. */
+.positions td.holding { width: 1%; }
+.cards > tbody > tr > td.holding { white-space: nowrap; }
+@media (min-width: 1000px) {
+  .cards > tbody > tr > td { padding: 8px 7px; }
+  .cards > tbody > tr > td.holding { padding: 8px 72px 8px 14px; }
+  .cards > thead .sort-btn { padding-top: 8px; padding-bottom: 8px; }
+}
+.co-avatar { width: 30px; height: 30px; font-size: 10.5px; }
+.co-text .t { font-size: 13px; }
+.co-toggle { gap: 6px; }
+.lots-inner { padding: 10px 14px; }
+table.lots-table { width: auto; min-width: min(100%, 640px); }
+.lots-table th { padding: 5px 16px; }
+.lots-table td { padding: 6px 16px; }
+.lots-table th:first-child, .lots-table td:first-child { padding-left: 4px; }
+table.tx { width: auto; min-width: min(100%, 760px); }
+.tx th, .tx td { padding: 8px 18px; }
+.tx th:first-child, .tx td:first-child { padding-left: 18px; }
+.tx td.strike { padding-right: 18px; }
+table.editor td, table.editor th { padding-top: 7px; padding-bottom: 7px; }
+
+/* the top bar never wraps its words; the status line gives way first */
+.topbar .btn, .topbar .pf-switch, .topbar .demo-toggle, .topbar .nav-arrows { flex: none; white-space: nowrap; }
+.topbar .snapshot-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.topbar .search { flex: 1 1 200px; max-width: 340px; }

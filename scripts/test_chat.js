@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("assert");
 const path = require("path");
-const { renderMarkdown, inline, splitLines, toolLabel } = require(path.join(__dirname, "..", "app", "static", "chat.js"));
+const { renderMarkdown, inline, splitLines, toolLabel, fmtTokens, resetText, meterTone } = require(path.join(__dirname, "..", "app", "static", "chat.js"));
 
 // Nothing the model writes becomes markup.
 assert.strictEqual(renderMarkdown("<script>alert(1)</script>"), "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>");
@@ -43,5 +43,11 @@ assert.deepStrictEqual(got, { lines: ['{"b":2}'], rest: "" });
 assert.strictEqual(toolLabel("WebSearch", "micron guidance"), "Searching the web: micron guidance");
 assert.strictEqual(toolLabel("Read", ""), "Reading a file…");
 assert.strictEqual(toolLabel("Mystery", ""), "Using Mystery…");
+
+assert.deepStrictEqual([fmtTokens(950), fmtTokens(1234), fmtTokens(23456), fmtTokens(1234567)], ["950", "1.2k", "23k", "1.23M"]);
+assert.strictEqual(resetText(0), "");
+assert.strictEqual(resetText(1000, 2000 * 1000), "");                       // already passed
+assert.ok(/in 2 h 10 min$/.test(resetText(1000 + 130 * 60, 1000 * 1000)));
+assert.deepStrictEqual([meterTone(0.2), meterTone(0.75), meterTone(0.95)], ["ok", "warm", "hot"]);
 
 console.log("test_chat.js: ok");

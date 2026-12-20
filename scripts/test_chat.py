@@ -140,6 +140,20 @@ for text_, code in [("Failed to authenticate: x", "auth"), ("Invalid API key · 
     assert chat.friendly_error(None, text_)["code"] == code, text_
 assert "sk-ant-abc" not in chat.friendly_error(None, "key sk-ant-abc123 bad")["message"]
 
+# usage and limit readings
+p = chat.StreamParser()
+p.feed(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 5, "cache_read_input_tokens": 1000,
+                                                              "cache_creation_input_tokens": 200, "output_tokens": 95}, "content": []}}))
+evs = p.feed(json.dumps({"type": "result", "is_error": False, "session_id": "s", "usage": {"input_tokens": 9, "cache_read_input_tokens": 2000,
+                         "cache_creation_input_tokens": 300, "output_tokens": 150}, "modelUsage": {"m": {"contextWindow": 200000}}}))
+assert evs[0] == {"type": "usage", "context": 1300, "window": 200000, "input": 2309, "output": 150} and evs[1]["type"] == "done", evs
+(r,) = chat.StreamParser().feed(json.dumps({"type": "rate_limit_event", "rate_limit_info": {
+    "status": "allowed_warning", "rateLimitType": "five_hour", "utilization": 0.82, "resetsAt": 1800000000}}))
+assert r == {"type": "rate", "kind": "five_hour", "status": "allowed_warning", "utilization": 0.82, "resets_at": 1800000000, "overage": False}, r
+assert chat.rate_event({"status": "rejected", "rateLimitType": "five_hour"})["utilization"] == 1.0
+assert chat.rate_event({"utilization": 82})["utilization"] == 0.82 and chat.rate_event("x") is None
+assert chat.StreamParser().feed(json.dumps({"type": "result", "is_error": False, "session_id": "s"}))[0]["type"] == "done"
+
 # ---- a full run through the stand-in ----
 LOG.unlink(missing_ok=True)
 events = run("what about Micron?")

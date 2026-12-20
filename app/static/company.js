@@ -101,7 +101,7 @@ const billions = (millions, dp) => bn(num(millions) / 1000, dp === undefined ? 1
 TABS.push("company");
 $("tab-company").addEventListener("click", () => showTab("company"));
 
-async function openCompany(ticker, from) {
+async function openCompany(ticker, from, fromHistory) {
   COMPANY = ticker;
   COMPANY_FROM = from || "overview";
   COMPANY_TAB = "overview";
@@ -109,7 +109,7 @@ async function openCompany(ticker, from) {
   TRANSCRIPT = { overview: null, doc: null, query: "", busy: false, error: "" };
   $("tab-company").hidden = false;
   $("tab-company-ticker").textContent = ticker;
-  showTab("company");
+  showTab("company", fromHistory);
   window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
   renderCompany();
   const [company, overview] = await Promise.all([
@@ -192,9 +192,10 @@ function outlookSections(p) {
     (p.guidance_track ? guidanceTrack(p.guidance_track) : "") + next;
 }
 
-function setCompanyTab(name) {
+function setCompanyTab(name, fromHistory) {
   if (name === COMPANY_TAB) return;
   COMPANY_TAB = name;
+  if (!fromHistory) navPush("company");
   renderCompanyBody();
 }
 

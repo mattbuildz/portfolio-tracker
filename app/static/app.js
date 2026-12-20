@@ -535,7 +535,7 @@ function renderTable(state) {
       '<td class="holding"><button type="button" class="co-toggle" aria-expanded="' +
         (EXPANDED.has(r.t) ? "true" : "false") + '"><i class="chev">\u203a</i><div class="co">' +
         '<span class="co-avatar" style="background:' + r.col + '">' + r.t.slice(0, 2) + "</span>" +
-        '<span class="co-text"><span class="t">' + r.name + "</span>" +
+        '<span class="co-text"><span class="t" title="' + esc(r.name) + '">' + esc(shortName(r.name)) + "</span>" +
           '<span class="n">' + r.t + "</span></span>" +
       "</div></button></td>" +
       plCell +   // profit first, then shares: the order the cards read in
@@ -1315,13 +1315,36 @@ async function removeTransaction(t) {
   }
 }
 
-function showTab(name) {
+function showTab(name, fromHistory) {
   for (const n of TABS) {
     const tab = $("tab-" + n), panel = $("panel-" + n);
     const on = n === name;
     tab.setAttribute("aria-selected", on ? "true" : "false");
     panel.hidden = !on;
   }
+  if (!fromHistory) navPush(name);
+}
+
+/* ---------- history ----------
+   Every screen has an address (#/holdings, #/company/AVGO/outlook), so the
+   browser's Back and Forward buttons and a two-finger swipe on a Mac move
+   between the screens you have been on. shell.js listens for popstate. */
+function navUrl(name) {
+  if (name !== "company" || typeof COMPANY === "undefined" || !COMPANY) return "#/" + name;
+  return "#/company/" + encodeURIComponent(COMPANY) +
+    (typeof COMPANY_TAB !== "undefined" && COMPANY_TAB !== "overview" ? "/" + COMPANY_TAB : "");
+}
+function navPush(name) {
+  const url = navUrl(name);
+  if (location.hash === url) return;
+  try { history.pushState(null, "", url); } catch (e) { /* file:// or an odd embed */ }
+}
+
+/* The name to show in a table: Polish treasury bonds are long ("Obligacje
+   skarbowe TOS0329 (3-letnie, 4,65%)"), and the series code is all that is needed. */
+function shortName(name) {
+  const m = /^Obligacje\s+(?:skarbowe\s+)?(\S+)/i.exec(name || "");
+  return m ? m[1] : name;
 }
 TABS.forEach(n => $("tab-" + n).addEventListener("click", () => showTab(n)));
 
