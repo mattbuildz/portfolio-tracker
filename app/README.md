@@ -270,6 +270,28 @@ in the research skill's `SKILL.md` (step 9a), and checked by its `weryfikuj_cyta
 counting and grouping live in `static/report.js` and are tested without a browser:
 `node scripts/test_report.js`.
 
+## Supply chain
+
+The **Chain** screen maps who sells to whom between your companies and the ones
+around them (foundries, memory, networking, power, cloud), left to right from
+upstream to downstream. Click a box to see its suppliers, customers, competitors
+and stakes. Every relation shows a status: **Confirmed** has at least one named
+source with a link and a short quote; **Guess** is an inference and says why. A
+second view lists every relation in a table, and "Confirmed only" hides the guesses.
+
+It is read from one file, `data/chain/relations.json` (machine-local, not in git).
+The app never fetches or edits it: the relations are collected from public
+sources (filings, investor materials, the press) and written to the file by Claude
+Code or by hand. The layout of the file is described at the top of `app/chain.py`,
+which also drops any line that breaks the rules and says why, instead of hiding
+the whole map.
+
+The Analyst gets the same relations (those that touch a company in the app) in
+its context, so a scenario question ("Micron disappoints: who gains, who loses?")
+is answered with a table that names the status and source of each link. The
+"If it disappoints / If it surprises" buttons on a company put that question in
+the Analyst's text box; you press send.
+
 ## The watchlist
 
 Companies you have researched but do not hold. Nothing on the tab is typed:

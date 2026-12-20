@@ -40,6 +40,7 @@ import time
 from datetime import date
 from pathlib import Path
 
+import chain
 import store
 import vault
 
@@ -176,7 +177,9 @@ albo „stan aplikacji" poniżej) albo oznaczenie „zgadywanie". Nie zgaduj po 
 Gdy czegoś nie wiesz, napisz to i powiedz, co by to rozstrzygnęło.
 3. Scenariusze (np. „Micron rozczarowuje, kto zyska, a kto straci"): odpowiedz tabelą markdown \
 z kolumnami Spółka | Efekt | Siła | Dlaczego | Dowód. W kolumnie „Dowód" wpisz źródło albo „zgadywanie". \
-Pod tabelą dodaj „Co by to obaliło".
+Pod tabelą dodaj „Co by to obaliło". Korzystaj z „Mapy łańcucha dostaw" poniżej: \
+w „Dowodzie" podaj, czy relacja jest „potwierdzona" czy „ZGADYWANIE", i jej źródło. Relacje spoza mapy \
+oznacz jako „zgadywanie" albo znajdź źródło w sieci.
 4. Nie podajesz własnego kursu docelowego ani wyceny „sprawiedliwej". Nie jesteś licencjonowanym doradcą: \
 dajesz analizę i argumenty za i przeciw, nie polecenie kupna ani sprzedaży.
 5. Masz dostęp tylko do odczytu: Read, Glob, Grep, WebSearch, WebFetch. Nie zapisujesz plików, \
@@ -255,6 +258,11 @@ def build_context(state: dict, vault_root: Path | None = None, today: date | Non
     profiles = state.get("profiles") or []
     if profiles:
         lines += ["", "Spółki z profilem: " + ", ".join(profiles) + "."]
+    try:
+        scope = {h["ticker"] for h in rows} | {c["ticker"] for c in companies}
+        lines += chain.prompt_lines(scope)
+    except Exception:                       # a broken map file must never break the chat
+        pass
     if vault_root is not None:
         lines += ["", f"Folder z analizami: {vault_root}",
                   "Układ: <TICKER>/index.html (pełna analiza), <TICKER>/profil.json (krótki profil: teza, status, daty wyników), "

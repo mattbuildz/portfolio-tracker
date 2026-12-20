@@ -1,0 +1,74 @@
+/* Supply chain (chain.js): the map, the relations table and the side panel.
+   Only the app's own tokens, so the dark theme needs no rules of its own. */
+
+.ch-card { margin-bottom: 14px; }
+.ch-top { padding: 16px 20px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.ch-title { margin: 0; font-family: var(--head); font-size: 20px; letter-spacing: -.01em; color: var(--ink); }
+.ch-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.ch-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ch-seg { display: inline-flex; gap: 2px; background: var(--sunken); border-radius: var(--radius-sm); padding: 2px; }
+.ch-seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 4px; }
+.ch-seg button:hover { color: var(--ink); }
+.ch-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.ch-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--body); cursor: pointer; }
+.ch-filter { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); width: 190px; }
+.ch-msg { margin: 0; padding: 18px 20px; color: var(--body); }
+.ch-problems { margin: 0 20px 14px; padding: 8px 12px; font-size: 12px; background: var(--amber-wash, #FFF4DE); color: var(--amber-ink, #8A5A00); border-radius: var(--radius-sm); }
+
+.ch-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
+.ch-body .ch-card { margin-bottom: 0; }
+.ch-main { padding: 6px 0 12px; min-width: 0; }
+.ch-side { padding: 16px 18px; max-height: 80vh; overflow-y: auto; position: sticky; top: 72px; }
+@media (max-width: 1100px) { .ch-body { grid-template-columns: 1fr; } .ch-side { position: static; max-height: none; } }
+
+.ch-scroll { overflow-x: auto; padding: 0 6px; }
+.ch-svg { display: block; max-width: none; }
+.ch-colhead { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; fill: var(--faint); }
+.ch-edge { fill: none; stroke-width: 1.4; opacity: .26; }
+.ch-edge.guess { stroke-dasharray: 5 4; }
+.ch-edge.on { opacity: .95; stroke-width: 2.2; }
+.ch-edge.dim { opacity: .07; }
+.ch-node { cursor: pointer; outline: none; }
+.ch-node rect { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+.ch-node text { font-family: var(--mono); font-size: 11.5px; fill: var(--body); pointer-events: none; }
+.ch-node.mine rect { stroke: var(--teal); stroke-width: 1.6; }
+.ch-node.mine text { fill: var(--ink); font-weight: 700; }
+.ch-node:hover rect, .ch-node:focus-visible rect { stroke: var(--blue); stroke-width: 2; }
+.ch-node.sel rect { fill: var(--blue); stroke: var(--blue); }
+.ch-node.sel text { fill: #fff; }
+.ch-node.dim { opacity: .35; }
+.ch-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 20px 0; font-size: 12px; color: var(--muted); }
+.ch-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ch-legend i { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+.ch-legend i.dash { background: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 9px); }
+.ch-legend i.box { height: 11px; width: 16px; border: 1.6px solid var(--teal); background: var(--card); border-radius: 3px; }
+
+.ch-chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.ch-chip.ok { background: var(--teal-wash, #E5F4EC); color: var(--teal); }
+.ch-chip.guess { background: var(--amber-wash, #FFF4DE); color: var(--amber-ink, #8A5A00); }
+
+.ch-hint h3, .ch-side h4 { margin: 0 0 6px; font-size: 14px; color: var(--ink); }
+.ch-side h4 { margin-top: 16px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.ch-hint p { margin: 0 0 10px; color: var(--body); font-size: 13px; }
+.ch-faint { color: var(--faint); font-size: 12px; font-weight: 400; }
+.ch-sel-name { font-family: var(--head); font-size: 18px; color: var(--ink); }
+.ch-ask { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.ch-ask .btn { font-size: 12px; padding: 6px 11px; }
+.ch-ask-note { margin: 4px 0 0; }
+.ch-rel { border-top: 1px solid var(--line-soft); padding: 9px 0; }
+.ch-rel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ch-link { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 600; color: var(--blue); cursor: pointer; text-align: left; }
+.ch-link:hover { text-decoration: underline; }
+.ch-tk { color: var(--faint); font-family: var(--mono); font-size: 11px; font-weight: 400; margin-left: 4px; }
+.ch-what { font-size: 13px; color: var(--body); margin-top: 3px; }
+.ch-note { font-size: 12px; color: var(--amber-ink, #8A5A00); margin-top: 4px; }
+.ch-src { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+.ch-src a { color: var(--blue); }
+.ch-quote { color: var(--faint); font-style: italic; margin-top: 1px; }
+
+.ch-tablewrap { overflow-x: auto; }
+.ch-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ch-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ch-table td { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; color: var(--body); }
+.ch-table td:nth-child(4) { min-width: 260px; }
+.ch-table tr:last-child td { border-bottom: 0; }

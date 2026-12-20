@@ -49,6 +49,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import bonds
+import chain
 import chat
 import history
 import launcher
@@ -418,6 +419,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("chat.js", "text/javascript; charset=utf-8")
         if route == "/chat.css":
             return self._file("chat.css", "text/css; charset=utf-8")
+        if route == "/chain.js":
+            return self._file("chain.js", "text/javascript; charset=utf-8")
+        if route == "/chain.css":
+            return self._file("chain.css", "text/css; charset=utf-8")
         if route == "/news.js":
             return self._file("news.js", "text/javascript; charset=utf-8")
         if route == "/news.css":
@@ -464,6 +469,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "bad ticker"}, 400)
             bars = history.fetch_bars(ticker, regular_hours=True)
             return self._json({"ticker": ticker, "bars": sorted(bars.items()) if bars else []})
+        if route == "/api/chain":
+            # The supply-chain map: relations from data/chain/relations.json, each with a status and sources.
+            return self._json(chain.answer(news_scope()["companies"]))
         if route == "/api/financials":
             # Filed numbers from SEC EDGAR, with the filing each came from.
             if not store.TICKER.fullmatch(ticker):

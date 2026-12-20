@@ -506,6 +506,12 @@
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) send(); }
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && panel.classList.contains("open")) close(); });
+    /* Other screens put a question in the text box (the supply-chain map does); you press send. */
+    window.analystAsk = (text) => {
+      if (busy) return;
+      if (showHistory) { showHistory = false; paintAll(); }
+      open(); input.value = String(text || ""); autosize(); input.focus();
+    };
     restore(); paintAll(); paintMeter(); setBusy(false);
   }
 
