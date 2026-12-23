@@ -7,17 +7,21 @@ Opens <http://127.0.0.1:8777/> in your browser. Standard library only — no
 
 ## The screen
 
-It is prototype 0004, wired to real data — the same topbar, KPI row, allocation
-donut, drift digest and stacked-pair table, in the same palette. Four tabs:
+It is prototype 0004, wired to real data — the same topbar, KPI row and
+stacked-pair table, in the same palette. The main tabs:
 
 - **Overview** — the holdings table, with the columns a broker shows: shares,
   the average price you paid, the last price, current value, and profit against
-  that average price, plus weight and drift against your targets.
-- **Rebalance** — the prototype's target-weight editor and its plan, computing
-  from real prices. Weight edits are saved.
-- **Holdings** — one row per company, and the only thing typed on it is the
-  target weight. Shares and average price are shown with the number of
-  transactions they were folded out of, not offered as fields.
+  that average price, plus weight and drift against your targets. An expanded
+  row lists the transactions behind the average and has **Rename or remove…**.
+- **Rebalance** — a track per company with its weight as a dot and its target as
+  a marker you drag or type, and the plan, recomputed from real prices as you
+  move the marker or the new-money slider. Target edits are saved. The circle
+  below gives each company a slice as wide as its target with an area equal to
+  its weight. *On target* is 100% minus half the sum of all gaps between weight
+  and target.
+- **Holdings** — a treemap of the portfolio and a card per company with its
+  price against your average on every day you held it. Nothing is typed here.
 - **Transactions** — the ledger. Every buy, sell and split, newest first, with
   what each sale realised. Striking a row recomputes everything after it.
 
@@ -25,7 +29,7 @@ A **Watchlist** tab appears when a research folder is configured — see
 [The watchlist](#the-watchlist). A **Company** tab appears once you open one
 company from its row — see [The company view](#the-company-view).
 
-Every column heading in the Overview, Holdings, Trades and Watchlist tables
+Every column heading in the Overview, Trades and Watchlist tables
 sorts. One click takes the order you want first — largest number, or A first
 for text — a second reverses it, and a third puts the table back to the order
 it arranged itself in. That third click is the point: the Overview table's own
@@ -62,8 +66,11 @@ from a session close says so rather than claiming to be live.
    those with today's date is the one thing a status export must never do.
    `PORTFOLIO_NO_SNAPSHOT=1` turns it off; `PORTFOLIO_SNAPSHOT_FILE` redirects it.
 3. The **Fetch prices** button runs the same fetch again, for the portfolio you
-   are looking at. Adding a new ticker also prices it on the spot — no button
-   press needed.
+   are looking at. The daily closes behind the charts and TWR are not part of
+   it: they are kept in `closes/` in the data folder, added to and never trimmed
+   (the source forgets days older than about two years), and asked for again only
+   once they are an hour old, restart or not. Adding a new ticker also prices
+   it on the spot — no button press needed.
 
 A failed fetch keeps the previous prices and says so. It never shows a price
 without saying when it was taken.
@@ -210,7 +217,7 @@ file is stored, because the sales behind it are gone.
 
 Below the KPI row, **Overall profit**, **Total return** and **CAGR** report the
 sum of realised, unrealised and income (dividends and interest, net of tax) on its own — see `returns.py` and `CONTEXT.md`. The **Equities / With bonds** switch above the KPI row rules all of it — value,
-both profits, return, CAGR and the allocation donut; drift stays equity-only.
+both profits, return, CAGR and the weights; drift stays equity-only.
 The period menu
 (since first purchase, 1, 3 or 5 years) is remembered in the browser. Holdings
 with no quote are left out of these three, with their transactions, and named

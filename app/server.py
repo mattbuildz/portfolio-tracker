@@ -114,7 +114,6 @@ class PriceCache:
         being valued, and a missing NBP rate does not blank the equities.
         """
         self.mark_fetching()
-        history.clear()         # the charts must not outlive the quotes they sit next to
         specs = store.bond_specs(store.load())
         computed = {t: specs[t] for t in tickers if t in specs}
         quotes, unpriced, notes = self._bond_prices(computed)
@@ -389,6 +388,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("index.html", "text/html; charset=utf-8")
         if route == "/app.js":
             return self._file("app.js", "text/javascript; charset=utf-8")
+        if route == "/visuals.js":
+            return self._file("visuals.js", "text/javascript; charset=utf-8")
+        if route == "/visuals.css":
+            return self._file("visuals.css", "text/css; charset=utf-8")
+        if route == "/holdings.js":
+            return self._file("holdings.js", "text/javascript; charset=utf-8")
+        if route == "/rebalance.js":
+            return self._file("rebalance.js", "text/javascript; charset=utf-8")
         if route == "/company.js":
             return self._file("company.js", "text/javascript; charset=utf-8")
         if route == "/company.css":

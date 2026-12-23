@@ -79,6 +79,10 @@ Earlier versions refused to add the two parts together; the sum answers a differ
 
 **Return** is overall profit over everything paid for buys. **CAGR** is the yearly rate that turns each dated buy, sale and income payment into today's value (money-weighted, XIRR), so late purchases count only for the time they were held. Both are measured over a period: since the first purchase, or the last 1, 3 or 5 years. A window that reaches past the first purchase is the same as since-first-purchase; one that lands inside the history needs a past valuation the app does not store, so it shows nothing rather than a guess.
 
+**TWR** (time-weighted return) chains each day's return, income included, so the size and timing of payments do not count. It is the portfolio line on Performance; on the CAGR card it is carried to a year. It comes from downloaded daily closes, so it covers listed shares only, and a window inside the history works.
+
+**Same payments** is the money-weighted comparison on Performance: each payment in or out of the portfolio is repeated in an index on the same day, and both are read as XIRR. TWR against an index judges the picks; same payments judges the money, timing included.
+
 ## Price snapshot
 
 A company's price together with **the time it was fetched**. This app has no concept of a price without a timestamp: without one, you cannot tell a falling portfolio from a broken fetch.

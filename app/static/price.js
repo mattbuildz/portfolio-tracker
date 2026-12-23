@@ -1,7 +1,8 @@
 "use strict";
 
-/* Price chart on a company page: daily closes from /api/prices, with your
-   average price as a dashed line and your buys as dots. Loaded after
+/* Price chart on a company page: daily closes from /api/prices against your
+   average price day by day (/api/history), shaded where the price was above or
+   below it, with your buys and sales as triangles. Loaded after
    company.js, which calls renderPrice() whenever it draws a company's
    Overview. Plain SVG. */
 
@@ -52,9 +53,14 @@ function drawPrice(ticker) {
   const n = bars.length, closes = bars.map(b => b[1]);
   const row = computed().rows.find(r => r.t === ticker);
   const avg = row && row.c > 0 && !row.parked ? row.c : null;
-  const buys = (SERVER.transactions || []).filter(t => t.ticker === ticker && t.kind === "buy" && t.date >= bars[0][0]);
+  // The average as it was on each day; without the history, today's average as a flat line.
+  const h = avg === null ? null : historyOf(ticker);
+  const byDay = h && new Map(ovData.dates.map((d, i) => [d, h.avg[i]]));
+  const mine = bars.map(b => (h ? byDay.get(b[0]) ?? null : avg));
+  const trades = h ? h.marks.filter(m => m.date >= bars[0][0])
+    : (SERVER.transactions || []).filter(t => t.ticker === ticker && (t.kind === "buy" || t.kind === "sell") && t.date >= bars[0][0]);
 
-  const vals = closes.concat(avg === null ? [] : [avg]);
+  const vals = closes.concat(mine.filter(v => v !== null));
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.08 || hi * 0.02; lo -= pad; hi += pad;
   const { W, H, L, R, T, B } = PR;
@@ -69,18 +75,22 @@ function drawPrice(ticker) {
   for (let i = 0; i < n; i += every)
     out += `<text class="ov-tick" x="${x(i)}" y="${H - 7}" text-anchor="middle">${bars[i][0].slice(priceRange === "1M" || priceRange === "3M" ? 5 : 2, 10)}</text>`;
   const path = closes.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join("");
-  out += `<path class="ov-area" d="${path}L${x(n - 1)} ${H - B}L${x(0)} ${H - B}Z"/>`;
-  if (avg !== null)
-    out += `<line class="pr-avg" x1="${L}" x2="${W - R}" y1="${y(avg)}" y2="${y(avg)}"/>` +
-           `<text class="pr-avg-label" x="${W - R - 4}" y="${y(avg) - 5}" text-anchor="end">your average ${money(avg)}</text>`;
+  if (avg === null) out += `<path class="ov-area" d="${path}L${x(n - 1)} ${H - B}L${x(0)} ${H - B}Z"/>`;
+  else {
+    const p = priceAgainst(closes, mine, x, y);
+    out += `<path class="pr-up" d="${p.up}"/><path class="pr-down" d="${p.down}"/><path class="pr-mine" d="${p.mine}"/>`;
+  }
   out += `<path class="ov-value" d="${path}"/>`;
-  for (const t of buys) {
+  for (const t of trades) {
     const i = bars.findIndex(b => b[0] >= t.date);
-    if (i >= 0) out += `<circle class="pr-buy" cx="${x(i)}" cy="${y(closes[i])}" r="4"><title>Bought ${t.date}</title></circle>`;
+    if (i < 0) continue;
+    const X = x(i), Y = y(closes[i]), s = t.kind === "buy" ? 1 : -1;
+    out += `<path class="pr-mark ${t.kind}" d="M${X} ${Y - 6 * s}L${X + 6.5} ${Y + 5 * s}H${X - 6.5}Z"><title>${t.kind === "buy" ? "Bought" : "Sold"} ${shares(t.shares)} at ${money(t.price)}, ${t.date}</title></path>`;
   }
   out += `<line class="ov-cursor" id="pr-cursor" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="ov-dot" id="pr-dot" r="4" visibility="hidden"/>`;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.innerHTML = out;
+  reveal(svg, ticker + priceRange);
 
   const first = closes[0], last = closes[n - 1], chg = (last / first - 1) * 100;
   hint.textContent = bars[0][0] + " → " + bars[n - 1][0] + " · daily closes";
@@ -88,7 +98,10 @@ function drawPrice(ticker) {
     `<span class="${chg >= 0 ? "gain" : "loss"}">${priceRange} <b class="num">${pct(chg, 1)}</b></span>` +
     `<span>High <b class="num">${money(Math.max(...closes))}</b></span><span>Low <b class="num">${money(Math.min(...closes))}</b></span>` +
     (avg !== null ? `<span><i class="ov-k-paid"></i>Your average <b class="num">${money(avg)}</b></span>` : "") +
-    (buys.length ? `<span><i class="pr-k-buy"></i>${buys.length} ${buys.length === 1 ? "buy" : "buys"}</span>` : "");
+    ["buy", "sell"].map(k => {
+      const c = trades.filter(t => t.kind === k).length;
+      return c ? `<span>${tradeMark(k)}${c} ${(k === "buy" ? "buy" : "sale") + (c === 1 ? "" : "s")}</span>` : "";
+    }).join("");
 
   const cursor = $("pr-cursor"), dot = $("pr-dot"), wrap = svg.parentElement;
   const leave = () => { cursor.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.dataset.on = "0"; };
@@ -101,7 +114,8 @@ function drawPrice(ticker) {
     cursor.setAttribute("x1", x(i)); cursor.setAttribute("x2", x(i)); cursor.setAttribute("visibility", "visible");
     dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(closes[i])); dot.setAttribute("visibility", "visible");
     tip.innerHTML = `<b>${bars[i][0]}</b><div><span>Close</span><span class="num">${money(closes[i])}</span></div>` +
-      (avg !== null ? `<div><span>vs your average</span><span class="num">${pct((closes[i] / avg - 1) * 100, 1)}</span></div>` : "");
+      (mine[i] ? `<div><span>Your average</span><span class="num">${money(mine[i])}</span></div>` +
+        `<div><span>Against it</span><span class="num">${pct((closes[i] / mine[i] - 1) * 100, 1)}</span></div>` : "");
     const at = wrap.getBoundingClientRect(), left = ev.clientX - at.left;
     tip.style.left = left + "px"; tip.style.top = (ev.clientY - at.top) + "px";
     tip.style.transform = left > at.width / 2 ? "translate(calc(-100% - 14px), 14px)" : "translate(14px, 14px)";

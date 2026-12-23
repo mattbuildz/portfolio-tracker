@@ -177,19 +177,11 @@ dialog::backdrop { background: rgba(21,24,28,.5); }
 .w-row:last-of-type { border-bottom: 0; }
 .w-row:hover { background: var(--sunken); }
 .w-tkr { font-family: var(--mono); font-weight: 700; font-size: 12.5px; color: var(--ink); }
-.w-bar { position: relative; height: 8px; background: var(--line-soft); border-radius: 4px; }
-.w-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blue); border-radius: 4px; }
-.w-row.over .w-bar i { background: var(--amber); }
-.w-bar b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
 .w-num { text-align: right; font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.25; }
 .w-num small { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); font-family: var(--sans); }
 .w-drift { text-align: right; font-size: 11.5px; color: var(--muted); }
-.w-drift.w-over { color: var(--amber-ink); font-weight: 600; }
 .w-key { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-top: 12px; font-size: 11.5px; color: var(--muted); }
 .w-key i { display: inline-block; vertical-align: -1px; margin-right: 6px; }
-.w-key .k-fill { width: 14px; height: 8px; border-radius: 4px; background: var(--blue); }
-.w-key .k-over { width: 14px; height: 8px; border-radius: 4px; background: var(--amber); }
-.w-key .k-tick { width: 2px; height: 12px; background: var(--ink); }
 
 /* ---------- holdings table ---------- */
 .positions th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
@@ -268,10 +260,6 @@ dialog::backdrop { background: rgba(21,24,28,.5); }
 .pr-ranges button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 .pr-wrap { position: relative; padding: 0 14px; }
 #pr-chart { display: block; width: 100%; height: auto; }
-.pr-avg { stroke: var(--amber); stroke-width: 1.4; stroke-dasharray: 5 4; }
-.pr-avg-label { fill: var(--amber-ink); font-size: 11px; font-weight: 600; }
-.pr-buy { fill: var(--card); stroke: var(--ink); stroke-width: 1.8; }
-.ov-legend i.pr-k-buy { width: 8px; height: 8px; border: 1.8px solid var(--ink); border-radius: 50%; vertical-align: 0; background: var(--card); }
 
 @media (max-width: 560px) {
   .topbar-inner { gap: 8px; padding: 0 10px; }
@@ -303,7 +291,6 @@ table.tx { width: auto; min-width: min(100%, 760px); }
 .tx th, .tx td { padding: 8px 18px; }
 .tx th:first-child, .tx td:first-child { padding-left: 18px; }
 .tx td.strike { padding-right: 18px; }
-table.editor td, table.editor th { padding-top: 7px; padding-bottom: 7px; }
 
 /* the top bar never wraps its words; the status line gives way first */
 .topbar .btn, .topbar .pf-switch, .topbar .demo-toggle, .topbar .nav-arrows { flex: none; white-space: nowrap; }

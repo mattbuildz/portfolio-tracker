@@ -151,7 +151,7 @@ function renderCompany() {
         (status ? statusBadge(status.value, status.label) : "") +
         '<span class="co-head-actions">' +
           (typeof researched === "function" && researched(COMPANY) ? analysisLink(COMPANY) : "") +
-          '<button class="btn" type="button" id="co-back">← ' + (COMPANY_FROM === "watch" ? "Watchlist" : "Overview") + "</button>" +
+          '<button class="btn" type="button" id="co-back">← ' + ({ watch: "Watchlist", holdings: "Holdings" }[COMPANY_FROM] || "Overview") + "</button>" +
         "</span>" +
       "</div>" +
       (PROFILE ? '<p class="co-headline">' + esc(PROFILE.headline) + "</p>" : "") +

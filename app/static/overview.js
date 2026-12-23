@@ -2,10 +2,12 @@
 
 /* Overview chart: portfolio value against the money paid in, drawn from the
    same /api/history curves the Performance tab uses. Plain SVG, no library.
+   The CAGR card's TWR (app.js) is read from the same curves.
    Loaded after app.js, which calls renderOverview(state) after every render. */
 
 const OV = { W: 760, H: 280, L: 56, R: 14, T: 14, B: 28 };
 let ovData = null, ovStamp = "", ovBusy = false, ovError = "";
+let ovOwner = null, ovVersion = 0;      // whose prices ovData holds, and a number that changes with every delivery
 
 function renderOverview() {
   if (!SERVER) return;
@@ -13,11 +15,26 @@ function renderOverview() {
   if (stamp !== ovStamp && !ovBusy) {
     ovBusy = true;
     ovStamp = stamp;
-    api("/api/history").then(d => { ovData = d; ovError = ""; })
+    const owner = SERVER.active;
+    api("/api/history").then(d => { ovData = d; ovOwner = owner; ovVersion++; ovError = ""; })
       .catch(err => { ovData = null; ovError = err.message || "unavailable"; })
-      .finally(() => { ovBusy = false; drawOverview(); });
+      .finally(() => { ovBusy = false; render({ keepInputs: true }); });   // redraws all that uses the daily prices, and asks again if the portfolio changed meanwhile
   }
   drawOverview();
+  if (cagrMethod === "twr") renderReturns();
+}
+
+/* The time-weighted return line carried to a year. `from` is the start of a
+   window inside the history; null means the whole line. */
+function twrYearly(d, from) {
+  const n = d.dates.length;
+  let at = -1;
+  if (from) while (at + 1 < n && d.dates[at + 1] <= from) at++;
+  const since = d.dates[Math.max(at, 0)], base = at < 0 ? 1 : 1 + d.portfolio[at] / 100;
+  const days = n ? Math.round((Date.parse(d.dates[n - 1]) - Date.parse(since)) / 864e5) : 0;
+  const pct = days < 30 || base <= 0 ? null
+    : (((1 + d.portfolio[n - 1] / 100) / base) ** (365 / days) - 1) * 100;
+  return { since, days, pct };
 }
 
 function ovNiceStep(span) {
@@ -61,6 +78,7 @@ function drawOverview() {
          `<circle class="ov-dot" id="ov-dot" r="4" visibility="hidden"/>`;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.innerHTML = out;
+  reveal(svg, SERVER.active + d.dates[0]);
 
   const last = n - 1, gain = d.value[last] - d.invested[last];
   legend.innerHTML = `<span><i class="ov-k-value"></i>Value <b class="num">${money(d.value[last])}</b></span>` +
@@ -92,3 +110,5 @@ function drawOverview() {
     tip.dataset.on = "1";
   };
 }
+
+if (typeof module !== "undefined") module.exports = { twrYearly };

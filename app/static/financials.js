@@ -387,7 +387,7 @@ function drawFinChart(card, metric, block, unit) {
     out += axis(B.zero, (i) => B.bars[i].x + B.bars[i].w / 2);
     for (const b of B.bars) {
       if (b.v === null) continue;
-      const cls = "fin-bar " + (pts[b.i].chip === "sec" ? "sec" : "calc") + (/split/.test(pts[b.i].note) ? " unadj" : "");
+      const cls = "fin-bar " + (pts[b.i].chip === "sec" ? "sec" : "calc") + (/split/.test(pts[b.i].note) ? " unadj" : "") + (b.v < 0 ? " neg" : "");
       out += `<rect class="${cls}" x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" rx="2" data-i="${b.i}"/>`;
       out += `<text class="fin-val num" x="${b.cx.toFixed(1)}" y="${b.labelY.toFixed(1)}" text-anchor="middle">${finFmt(key, b.v, u)}</text>`;
     }

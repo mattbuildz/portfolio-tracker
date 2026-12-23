@@ -82,7 +82,7 @@ date is inserted into the middle of history and everything after it is recompute
 
 ## Sorting and expanding
 
-**Every column header sorts** — in Overview, Holdings, and Transactions. First click sorts
+**Every column header sorts** — in Overview, Transactions and Watchlist. First click sorts
 from highest value (for text, A first), second click reverses, **third click restores the
 original order**. That third click matters: the Overview table’s default order is by drift —
 why you opened it. A row with no quote always sits at the bottom — missing is not the same as
@@ -110,14 +110,19 @@ Under the four KPI cards there is a second row:
     money paid in last month is not credited with a year of growth.
   - **Simple, annualised**: the total return carried to a year, as if all the money had been
     in from day one. Usually lower than XIRR when you bought gradually and the portfolio rose.
-  - **TWR** is listed but greyed out: it needs the portfolio's value on every day money moved,
-    and the app keeps no price history.
+  - **Time-weighted (TWR)**: each day's return, dividends and interest included, chained and
+    carried to a year. How much you paid in and when does not matter, so it is the one to
+    compare with an index or a fund. It is the portfolio line of the Performance tab, read
+    from daily closes (CNBC), so it needs the network and
+    leaves out a bond and any ticker without price history; the card names them. The closes are
+    downloaded at most once an hour, whatever you click, so TWR and the charts can trail the
+    quotes by up to an hour.
 
 Reading it:
 
 - A window longer than your history (the last 5 years, with nine months of trades) is the same
   as *since first purchase*, and the card says so. A window that lands *inside* your history
-  shows "—": it would need the value on that past date.
+  shows "—": it would need the value on that past date. TWR has the closes, so it shows a rate.
 - Under 30 days there is no CAGR. Under a year it is an extrapolation of a short stretch,
   marked "read as indicative" — one good month moves it a lot.
 - **Total return and CAGR can look far apart** (11% against 26%, say). The first divides the
@@ -131,6 +136,19 @@ Reading it:
 
 Hover the **?** next to any card for a one-line definition.
 
+**Against the benchmarks.** The menu on the first chart of **Performance** picks the question:
+
+- **Time-weighted (TWR)** — were the picks better than the index? Your line ignores how much you
+  paid in and when; an index line is its price change since the close before your first purchase.
+- **Same payments (XIRR)** — would your money have done better in the index? Every buy, sale,
+  dividend and interest payment is repeated in each index on the same day, at its close, so all
+  lines share the timing of your money. The note under the chart says what you would now hold and
+  the yearly rate; yours is the XIRR of the CAGR card without the bond. The lines themselves show
+  the return over the whole stretch, not per year, and jump about in the first weeks, when little
+  money was in. An index that could not have paid out what you took from your portfolio stops there.
+
+The S&P 500 and NASDAQ 100 are price indices: their dividends are missing in both views.
+
 ## Equities / With bonds
 
 The switch in the top bar (it appears only if you hold a savings bond) rules the whole
@@ -139,8 +157,8 @@ Overview:
 | | Equities | With bonds |
 |---|---|---|
 | Value, Unrealised, Realised, Overall profit, Total return, CAGR | without the bond | with it |
-| Allocation donut | % of equities | % of total wealth |
-| Overview and Holdings tables | bond hidden | bond shown |
+| Weights on Overview | % of equities | % of total wealth |
+| Overview table, Holdings map | bond hidden | bond shown |
 | Drift, Rebalance | equities only, always | equities only, always |
 
 A bond bought in PLN is judged by its **interest**, not by the exchange rate: its cost is
@@ -239,19 +257,22 @@ normal data folder, so they are still there after the demo is gone.
 |---|---|
 | enter a transaction (including an old one) or a split | **Transactions** tab → **Record transaction…** |
 | see history and undo a mistake | **Transactions** tab — “×” on the row |
-| add a company and set its weight before you buy | **Holdings** tab → **+ Add company** |
+| add a company and set its weight before you buy | **Add company…** — ticker, name and target weight |
+| rename or remove a company | **Overview** → expand its row → **Rename or remove…** |
 | buy more | **Buy…** — shows how average price will change before you confirm |
 | sell | **Sell…** — shows realised profit on that sale before you confirm |
-| set target weights | **Rebalance** tab — remaining weights adjust to 100% |
-| see what to buy for a given amount | **Rebalance** → *Contribution amount* → *See result* |
+| set target weights | **Rebalance** tab — drag the marker or type the number; the other weights adjust to 100%, a pinned one stays |
+| see what to buy for a given amount | **Rebalance** → *New money*, typed or on the slider; the plan follows |
+| see which companies carry the portfolio | **Holdings** — the map, by value or by profit |
+| see when a company was above or below your price | **Holdings** — the cards; point at one to read the same day on all |
 | switch / add / remove a portfolio | portfolio name in the top left |
-| refresh quotes | **Fetch prices** |
+| refresh quotes | **Fetch prices** (TWR and the charts follow at most once an hour) |
 | include or leave out the bond | **Equities / With bonds** in the top bar |
 | change how return or CAGR is read | the menus on the **Total return** and **CAGR** cards |
 | read a company's profile or earnings call | **View** / **Profile** on its row |
 
 Average price is computed from your transactions — you do not type it and cannot override it.
-On **Holdings**, under each average you see how many transactions produced it. From the
+On **Overview**, expand a row to see the transactions that produced it. From the
 network you only get the current quote.
 
 **A buy** moves average price (weighted average of old and new); **a sell does not** — a sale
@@ -279,6 +300,14 @@ to the hassle of pasting that path every time you wanted to peek at the portfoli
 the other way around — the file is at hand, but **deleting the project checkout also deletes
 your transactions**, and git ignores it only via `.gitignore`. If the portfolio must survive
 an accident, keep a copy somewhere else.
+
+`data/closes/` holds the daily closes behind TWR and the charts, one JSON file per company or
+index (`date: close`). CNBC serves only about the last two years, so the app adds new days to
+these files and never removes old ones: **do not delete the folder**, the older days cannot be
+downloaded again. Open the app at least once every two years or there will be a gap. A folder
+named `data/closes-backup-<date>/` is a read-only copy the app does not touch. To restore it, copy
+its files into `data/closes/`; the next download adds the days since then. The two index files,
+`.SPX.json` and `.NDX.json`, start with a dot, so Finder hides them.
 
 The path is resolved from `app/store.py`, not from the directory you start the server in —
 the desktop icon and the terminal read the same file. To put it elsewhere:
@@ -415,7 +444,10 @@ and `~/Desktop`). macOS may ask once to allow access to the folder; allow it.
 | `scripts/import-xtb.py` | import XTB statement |
 | `scripts/test_returns.py`, `scripts/test_import_xtb.py`, `scripts/test_history.py` | plain checks, run with `python3 scripts/<name>.py`; they print `ok` |
 | `app/static/index.html` | UI — structure and CSS |
-| `app/static/app.js` | UI logic: donut, drift, table, rebalance, transaction ledger, Buy and Sell |
+| `app/static/app.js` | UI logic: weights, drift, table, rebalance arithmetic, transaction ledger, Buy and Sell |
+| `app/static/visuals.js`, `visuals.css` | shared by the charts: animation, colours, the weight track, treemap layout, price against average |
+| `app/static/holdings.js` | Holdings tab: the map and the price cards |
+| `app/static/rebalance.js` | Rebalance tab: tracks, new-money slider, circle |
 | `app/static/company.js` | Company tab: position, company profile, transcript reader |
 | `app/static/performance.js` | Performance tab: three SVG line charts drawn from `/api/history` |
 | `scripts/make-desktop-shortcut.sh` | build `~/Applications/Portfolio.app` (macOS) |

@@ -26,15 +26,15 @@ Opens [http://127.0.0.1:8777/](http://127.0.0.1:8777/). New here? [Setup](#setup
 ## What the app does
 
 - **Overview.** Shares, average price, last price, value and profit against that average, plus weight and drift against your targets. Click a company to see its transactions with the average price building up after each one.
-- **Rebalance.** A target weight per company and a plan to reach it: contribute-only, which never sells, or full.
-- **Holdings.** One row per company. The only thing you type is the target weight.
+- **Rebalance.** One track per company: the dot is its weight, the marker its target, which you drag or type. A slider sets the new money, and the order for each company follows as you move it: contribute-only, which never sells, or full. Below, a circle that a balanced portfolio fills exactly.
+- **Holdings.** A map of the portfolio, one tile per company, sized by value (or by profit, the largest loss smallest) and coloured by profit (or by drift), and a chart per company of its price against your average, with your buys and sales marked.
 - **Transactions.** The ledger, newest first, with what each sale realised. Strike a row and everything after it is recomputed.
-- **Performance.** Three charts from daily closes (CNBC, fetched when you open the tab, about two years back at most): the time-weighted price return (without dividends) against the S&P 500, NASDAQ 100, SMH and a flat 5% a year; the value of what you hold against the net money paid in (dividends and interest lower it, as at myfund); and the profit between them, day by day. A bond and any ticker CNBC does not know are left out and named under the first chart.
+- **Performance.** Three charts from daily closes (CNBC, downloaded at most once an hour; it goes back about two years, and every day downloaded is kept in `data/closes/`): the time-weighted return (dividends and interest included) against the S&P 500, NASDAQ 100, SMH and a flat 5% a year, or, from the menu on that chart, the money-weighted return (XIRR) with each of your payments put into the index on the same day; the value of what you hold against the net money paid in (dividends and interest lower it, as at myfund); and the profit between them, day by day. A bond and any ticker CNBC does not know are left out and named under the first chart.
 - **Company.** Opens from a holding: the position, its company profile if it has one, and earnings-call transcripts (see [Status](#status)).
 
-**Profit and return.** Four cards under the KPI row. *Realised profit* and *Unrealised profit* are shown apart: one is settled, the other moves with every quote. Their sum, with dividends and interest net of tax (*income*, imported from your XTB statement), is *Overall profit*, with *Total return* (overall profit over everything you paid for buys) and *CAGR* beside it. CAGR is money-weighted (XIRR, each buy, sale and income payment counted from its own date) or simple (the total return carried to a year), and either can be read since your first purchase or over the last 1, 3 or 5 years. A window that reaches past your first purchase equals "since first purchase"; one that lands inside the history shows nothing, because the app keeps no price history. A CAGR from under a year of data is an extrapolation and says so on the card.
+**Profit and return.** Four cards under the KPI row. *Realised profit* and *Unrealised profit* are shown apart: one is settled, the other moves with every quote. Their sum, with dividends and interest net of tax (*income*, imported from your XTB statement), is *Overall profit*, with *Total return* (overall profit over everything you paid for buys) and *CAGR* beside it. CAGR is money-weighted (XIRR, each buy, sale and income payment counted from its own date) simple (the total return carried to a year) or time-weighted (TWR, the Performance line carried to a year, listed shares only), and each can be read since your first purchase or over the last 1, 3 or 5 years. A window that reaches past your first purchase equals "since first purchase"; one that lands inside the history shows nothing, because the app keeps no price history; only TWR, read from downloaded closes, still works there. A CAGR from under a year of data is an extrapolation and says so on the card.
 
-**Equities / With bonds.** If you hold a Polish savings bond, a switch in the top bar decides whether it counts: in *Equities* the bond is left out of value, profits, return, CAGR, the donut and the tables; in *With bonds* it is in. Drift is always equities only. A bond bought in PLN is judged by the interest it accrued, not by the zloty's move against the dollar.
+**Equities / With bonds.** If you hold a Polish savings bond, a switch in the top bar decides whether it counts: in *Equities* the bond is left out of value, profits, return, CAGR, the weights and the tables; in *With bonds* it is in. Drift is always equities only. A bond bought in PLN is judged by the interest it accrued, not by the zloty's move against the dollar.
 
 Commission is recorded but kept out of the average price, so it matches your broker's statement line for line; [`CONTEXT.md`](CONTEXT.md) explains why. Prices come from Yahoo, then CNBC, then the last known price, each labelled with its source and time.
 
@@ -71,7 +71,7 @@ What it does not do: no AI inside the app, and no advice. It never says what to 
 
 With the server running ([Setup](#setup)):
 
-1. **Holdings → + Add company** to add a ticker and its target weight.
+1. **Add company…** to add a ticker and its target weight before you buy it.
 2. **Buy…** / **Sell…** to record trades, or **Transactions → Record transaction…** for an old trade or a split.
 3. Optional: **View** on a holding, then paste a free Alpha Vantage key to fetch earnings-call transcripts. To give a company a profile, put `companies/<TICKER>.json` in the data folder; copy [`demo/companies/AVGO.json`](demo/companies/AVGO.json) for the shape.
 
