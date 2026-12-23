@@ -34,6 +34,8 @@ import store
 PROFILE_FILE = "profil.json"
 EVENT_DIR = re.compile(r"(\d{4}-\d{2}-\d{2})-.+")
 H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S | re.I)
+# "(KRX: 005930; ...)" at the end of a name: an exchange code, a colon, a symbol.
+LISTING_NOTE = re.compile(r"\s*\([A-Z]{2,10}:\s*[^()]*\)\s*$")
 
 # What the analysis pages are made of. Anything else is not served.
 SERVED = {
@@ -80,6 +82,11 @@ def _folder(ticker: str) -> Path | None:
     return folder if (folder / "index.html").is_file() else None
 
 
+def _plain_name(name: str) -> str:
+    """The name without a trailing listing note: "Samsung (KRX: 005930; ...)"."""
+    return LISTING_NOTE.sub("", name).strip() or name
+
+
 def profile(ticker: str) -> dict | None:
     folder = _folder(ticker)
     if folder is None:
@@ -88,7 +95,11 @@ def profile(ticker: str) -> dict | None:
         data = json.loads((folder / PROFILE_FILE).read_text("utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get("name"), str):
+        data["name"] = _plain_name(data["name"])
+    return data
 
 
 def _name(folder: Path) -> str:
@@ -101,7 +112,7 @@ def _name(folder: Path) -> str:
     if not m:
         return folder.name
     text = html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip()
-    return text.split(" — ")[0].strip() or folder.name
+    return _plain_name(text.split(" — ")[0].strip()) or folder.name
 
 
 def companies() -> list[dict]:

@@ -884,8 +884,6 @@
       </section>
     </div>
 
-      <section class="card ov-news" id="ov-news" aria-labelledby="ov-news-label"></section>
-
       <section class="card" aria-labelledby="positions-label">
         <div class="card-head">
           <span class="card-title" id="positions-label">Holdings</span>
@@ -914,6 +912,8 @@
           share count and average price are worked out from what you paid.
         </p>
       </section>
+
+      <section class="card ov-news" id="ov-news" aria-labelledby="ov-news-label"></section>
   </div>
 
   <!-- ============================ REBALANCE =========================== -->
@@ -1120,11 +1120,11 @@
           <thead>
             <tr>
               <th aria-hidden="true"></th>
-              <th scope="col">Company</th>
-              <th scope="col">Last price</th>
-              <th scope="col">Thesis</th>
-              <th scope="col">Next review</th>
-              <th scope="col">Last analysed</th>
+              <th scope="col" data-sort="watch" data-key="name">Company</th>
+              <th scope="col" data-sort="watch" data-key="price">Last price</th>
+              <th scope="col" data-sort="watch" data-key="thesis">Thesis</th>
+              <th scope="col" data-sort="watch" data-key="review">Next review</th>
+              <th scope="col" data-sort="watch" data-key="analysed">Last analysed</th>
               <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>

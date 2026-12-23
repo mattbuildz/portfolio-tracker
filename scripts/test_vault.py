@@ -50,6 +50,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert got["BBB"]["name"] == "Beta Inc." and got["BBB"]["status"] == "weakened" and got["BBB"]["next_review"] == "2027-01-10"
     assert vault.profile("bbb")["name"] == "Beta Inc." and vault.profile("AAA") is None
 
+    # A listing note at the end of a name is dropped; other brackets stay.
+    assert vault._plain_name("Samsung Electronics Co., Ltd. (KRX: 005930; notowanie lokalne 005930.KS)") == "Samsung Electronics Co., Ltd."
+    assert vault._plain_name("Alphabet Inc. (Google)") == "Alphabet Inc. (Google)"
+
     # Pages are served from inside one company's folder and nowhere else.
     assert vault.file("AAA", "")[0].name == "index.html"
     assert vault.file("AAA", "biznes")[0] == (research / "AAA" / "biznes" / "index.html").resolve()

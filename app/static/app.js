@@ -153,7 +153,8 @@ function wireSorting(tableKey, columns, onChange) {
     btn.innerHTML = "<span></span><i class=\"sort-arrow\"></i>";
     btn.firstChild.textContent = label;
     btn.addEventListener("click", () => {
-      const first = columns[key] && columns[key].text ? "asc" : "desc";
+      const col = columns[key] || {};
+      const first = col.first || (col.text ? "asc" : "desc");
       const cur = SORT[tableKey];
       if (!cur || cur.key !== key) SORT[tableKey] = { key, dir: first };
       else if (cur.dir === first) SORT[tableKey] = { key, dir: first === "asc" ? "desc" : "asc" };

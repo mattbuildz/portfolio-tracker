@@ -25,13 +25,13 @@ A **Watchlist** tab appears when a research folder is configured — see
 [The watchlist](#the-watchlist). A **Company** tab appears once you open one
 company from its row — see [The company view](#the-company-view).
 
-Every column heading in all three tables sorts. One click takes the order you
-want first — largest number, or A first for text — a second reverses it, and a
-third puts the table back to the order it arranged itself in. That third click
-is the point: the Overview table's own order is by drift, which is the thing it
-exists to show, and a sort you could not undo would cost you it. A row with no
-quote sorts to the bottom either way, because a missing number is not a small
-one.
+Every column heading in the Overview, Holdings, Trades and Watchlist tables
+sorts. One click takes the order you want first — largest number, or A first
+for text — a second reverses it, and a third puts the table back to the order
+it arranged itself in. That third click is the point: the Overview table's own
+order is by drift, which is the thing it exists to show, and a sort you could
+not undo would cost you it. A row with no quote sorts to the bottom either way,
+because a missing number is not a small one.
 
 Clicking a company on Overview expands it into its own transactions, oldest
 first, with the share count and average price **after each one** — the average
@@ -315,6 +315,10 @@ watchlist. Writing an analysis puts a company there; buying it moves it to
 Overview; selling out of it brings it back. **Hide** is the only thing stored
 (`watch_hidden` in `portfolios.json`), for a company looked at and set aside;
 **Put back** undoes it.
+
+The headings sort as they do on Overview. The first click gives the cheapest
+price, the soonest review, the latest analysis, and for the thesis confirmed,
+then weakened, then broken.
 
 Each row shows the last price (watched companies are priced with the holdings,
 on start and on **Fetch prices**), the thesis status and next review from

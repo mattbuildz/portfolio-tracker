@@ -14,6 +14,19 @@
 
 let WATCH_SHOW_HIDDEN = false;
 
+/* What each sorted column reads (sortRows in app.js). `first` is the order one
+   click gives: cheapest, best thesis, soonest review, latest analysis. A company
+   with nothing in the column goes to the bottom either way. */
+const THESIS_ORDER = { confirmed: 0, weakened: 1, decide: 2, broken: 3 };
+const WATCH_COLUMNS = {
+  name:     { get: c => c.name, text: true },
+  price:    { get: c => c.price, first: "asc" },
+  thesis:   { get: c => THESIS_ORDER[c.status], first: "asc" },
+  review:   { get: c => c.next_review || null, text: true },
+  analysed: { get: c => c.analysed || null, text: true, first: "desc" },
+};
+wireSorting("watch", WATCH_COLUMNS, renderWatchlist);
+
 TABS.push("watch");
 $("tab-watch").addEventListener("click", () => showTab("watch"));
 
@@ -42,8 +55,13 @@ function renderWatchlist() {
   const held = research.companies.length - notHeld.length;
   $("tab-watch-count").textContent = watched.length;
 
-  const rows = watched.concat(WATCH_SHOW_HIDDEN ? hidden : []);
-  $("watch-tbody").innerHTML = rows.length ? rows.map(watchRow).join("") :
+  // The colour goes with the company, not with the place sorting gives it, and
+  // the set-aside ones stay below the rest.
+  const colour = new Map(watched.concat(hidden).map((c, i) => [c.ticker, SLICE[i % SLICE.length]]));
+  const rows = sortRows("watch", watched, WATCH_COLUMNS)
+    .concat(WATCH_SHOW_HIDDEN ? sortRows("watch", hidden, WATCH_COLUMNS) : []);
+  paintSortHeaders("watch");
+  $("watch-tbody").innerHTML = rows.length ? rows.map(c => watchRow(c, colour.get(c.ticker))).join("") :
     '<tr><td></td><td colspan="6" class="hint watch-empty">' +
     (research.companies.length ? "You hold every company you have researched." :
       "No researched companies yet. Each <code>&lt;TICKER&gt;/index.html</code> in the research folder becomes one row.") +
@@ -58,8 +76,7 @@ function renderWatchlist() {
   if (toggle) toggle.addEventListener("click", () => { WATCH_SHOW_HIDDEN = !WATCH_SHOW_HIDDEN; renderWatchlist(); });
 }
 
-function watchRow(c, i) {
-  const col = SLICE[i % SLICE.length];
+function watchRow(c, col) {
   const priced = c.price !== null && c.price !== undefined;
   const thesis = c.status ? statusBadge(c.status, c.status_label) :
     c.has_profile ? '<span class="pending">no status</span>' :

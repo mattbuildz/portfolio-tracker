@@ -335,6 +335,36 @@ svg.chart .hatch-line { stroke: var(--purple); stroke-width: 2; opacity: .45; }
 }
 .watch .watch-open:hover .t { color: var(--blue-ink); text-decoration: underline; }
 .watch td { white-space: nowrap; }
+/* Every column takes what it needs; the thesis takes the rest and wraps, so the
+   review dates and the buttons are on screen without scrolling sideways. */
+.positions.watch { table-layout: fixed; }
+.positions.watch td.holding { padding-right: 9px; }
+.watch th:nth-child(1) { width: 4px; padding: 0; }
+.watch th:nth-child(2) { width: 21%; }
+.watch th:nth-child(3) { width: 150px; }
+.watch th:nth-child(5) { width: 116px; }
+.watch th:nth-child(6) { width: 130px; }
+.watch th:nth-child(7) { width: 222px; }
+.positions.watch td.holding, .watch td:nth-child(3), .watch td:nth-child(4) { white-space: normal; }
+@media (max-width: 1280px) {
+  .watch th:nth-child(3) { width: 104px; }
+  .watch th:nth-child(7) { width: 142px; }
+  .watch-actions .btn { display: block; width: 100%; box-sizing: border-box; text-align: center; }
+  .watch td.watch-actions .btn + .btn { margin: 5px 0 0; }
+}
+.watch .status-badge {
+  white-space: normal; text-transform: none; letter-spacing: 0; font-size: 12px; line-height: 1.4; border-radius: 10px;
+  overflow-wrap: break-word;
+}
+/* Sortable headings: the arrow sits on the inner side, so a right-aligned
+   heading still lines up with its figures. */
+.positions.watch th[data-sort] { padding: 0; }
+.watch th[data-sort] .sort-btn { padding: 12px 9px; }
+.watch th[data-sort] .sort-arrow { order: -1; }
+.watch th[data-key="name"] .sort-arrow, .watch th[data-key="thesis"] .sort-arrow { order: 0; }
+.positions.watch th[data-key="thesis"] .sort-btn { justify-content: flex-start; }
+#panel-watch .card-head .card-title { flex: none; }
+#panel-watch .card-head .hint { flex: 1; min-width: 0; }
 .watch td.watch-actions { text-align: right; }
 .watch-actions .btn, .co-head-actions .btn { padding: 5px 12px; font-size: 12px; }
 .watch-actions .btn + .btn { margin-left: 6px; }

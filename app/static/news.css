@@ -80,7 +80,8 @@
 .nw-art.bad { color: var(--red); font-size: 13px; background: var(--red-wash); border: 0; border-radius: var(--radius-sm); padding: 10px 12px; }
 
 /* ---------- compact list: the Overview card and a company's News ---------- */
-.ov-news, .co-news { margin-bottom: 14px; }
+.co-news { margin-bottom: 14px; }
+.ov-news { margin-top: 14px; }
 .ov-news .card-head .btn, .co-news .card-head .btn { padding: 5px 11px; font-size: 12px; }
 .nw-list-compact { display: block; padding: 0 18px 6px; }
 .nw-item { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-top: 1px solid var(--line-soft); padding: 11px 0 12px; color: inherit; }
