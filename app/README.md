@@ -272,12 +272,21 @@ counting and grouping live in `static/report.js` and are tested without a browse
 
 ## Supply chain
 
-The **Chain** screen maps who sells to whom between your companies and the ones
-around them (foundries, memory, networking, power, cloud), left to right from
-upstream to downstream. Click a box to see its suppliers, customers, competitors
-and stakes. Every relation shows a status: **Confirmed** has at least one named
-source with a link and a short quote; **Guess** is an inference and says why. A
-second view lists every relation in a table, and "Confirmed only" hides the guesses.
+The **Chain** screen shows who sells to whom around your companies (foundries,
+memory, networking, power, cloud). A switch at the top changes the view, and the
+company you picked stays picked:
+
+- **Company**: one company in the middle, its suppliers above, its customers
+  below and whom those sell to next, with rivals, partners and stakes at the
+  sides. Click any other company to put it in the middle. It opens on the one of
+  yours with the most relations.
+- **Whole chain**: every company on the map in rows, upstream to downstream. Click
+  one to colour its suppliers, customers, competitors and partners.
+- **Relations**: every relation in a table.
+
+Every relation shows a status: **Confirmed** has at least one named source with a
+link and a short quote; **Guess** is an inference and says why. "Confirmed only"
+hides the guesses.
 
 It is read from one file, `data/chain/relations.json` (machine-local, not in git).
 The app never fetches or edits it: the relations are collected from public

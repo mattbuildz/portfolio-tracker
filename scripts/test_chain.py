@@ -11,11 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 SRC = {"title": "Annual report", "publisher": "Acme", "url": "https://example.com/ar", "date": "2026-02-01", "quote": "We buy wafers from Bolt."}
 DOC = {
     "updated": "2026-12-20",
-    "entities": {"BOLT": {"name": "Bolt Foundry", "layer": "foundry"},
+    "entities": {"BOLT": {"name": "Bolt Foundry", "short": "Bolt", "layer": "foundry"},
                  "ACME": {"name": "Acme Chips", "layer": "chips"},
                  "ZED": {"name": "Zed Cloud", "layer": "nonsense"}},
     "relations": [
-        {"from": "bolt", "to": "ACME", "kind": "supplies", "what": "Makes Acme's wafers", "status": "confirmed", "sources": [SRC]},
+        {"from": "bolt", "to": "ACME", "kind": "supplies", "what": "Makes Acme's wafers", "short": "Wafers", "status": "confirmed", "sources": [SRC]},
         {"from": "ACME", "to": "ZED", "kind": "supplies", "what": "Sells accelerators", "status": "guess", "note": "Zed is the largest buyer in the sector", "sources": []},
         {"from": "ACME", "to": "OUTSIDE", "kind": "competes", "what": "Rival", "status": "guess", "note": "same market"},
         {"from": "ACME", "to": "ACME", "kind": "supplies", "what": "itself", "status": "guess", "note": "x"},                  # same end
@@ -66,13 +66,15 @@ with tempfile.TemporaryDirectory() as tmp:
     d, p = chain.load()
     assert len(d["relations"]) == 4 and p
 
-    # The page's answer: only relations that touch a company in the app; those companies are flagged.
+    # Short labels are optional: kept when given, absent or empty when not.
+    assert d["entities"]["BOLT"]["short"] == "Bolt" and "short" not in d["entities"]["ACME"]
+    assert [r["short"] for r in d["relations"]] == ["Wafers", "", "", ""]
+
+    # The page's answer: the whole map, with the companies in the app flagged.
     a = chain.answer({"ACME": "Acme Chips"})
-    assert [(r["from"], r["to"]) for r in a["relations"]] == [("BOLT", "ACME"), ("ACME", "ZED"), ("ACME", "OUTSIDE")]
+    assert len(a["relations"]) == 4 and set(a["entities"]) == {"BOLT", "ACME", "ZED", "OUTSIDE"}
     assert a["entities"]["ACME"]["in_app"] is True and "in_app" not in a["entities"]["BOLT"]
     assert a["layers"][0] == {"id": "equipment", "name": "Equipment & materials"} and a["problems"]
-    only_zed = chain.answer({"ZED": "Zed Cloud"})
-    assert {(r["from"], r["to"]) for r in only_zed["relations"]} == {("ACME", "ZED"), ("ZED", "BOLT")}
     # A company that is in the app but unknown to the file still appears as a node.
     assert chain.answer({"NEWCO": "New Co"})["entities"]["NEWCO"] == {"name": "New Co", "layer": "", "in_app": True}
 

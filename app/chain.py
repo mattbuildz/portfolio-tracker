@@ -12,10 +12,11 @@ File layout:
 
     {
       "updated": "2026-12-20",
-      "entities": {"TSM": {"name": "TSMC", "layer": "foundry"}, ...},
+      "entities": {"MU": {"name": "Micron Technology", "short": "Micron", "layer": "memory"}, ...},
       "relations": [
         {"from": "TSM", "to": "AVGO", "kind": "supplies",
          "what": "Manufactures Broadcom's custom AI accelerators",
+         "short": "Chip fabrication",
          "status": "confirmed",
          "sources": [{"title": "...", "publisher": "...", "url": "https://...",
                       "date": "2026-09-04", "quote": "short verbatim passage"}],
@@ -25,6 +26,8 @@ File layout:
 
 `kind`: supplies (from sells to), competes, partner, invests (from holds a stake in to).
 `layer`: where the company sits, upstream to downstream (LAYERS below).
+`short` is optional in both places: a company name that fits a small box, and
+two or three words for what is sold, shown under the name on the graph.
 
 validate() never raises on a bad relation: it drops it and says why, so one
 slip in a long file does not blank the page.
@@ -92,6 +95,8 @@ def validate(doc) -> tuple[dict, list[str]]:
             continue
         layer = e.get("layer") if e.get("layer") in LAYER_IDS else ""
         entities[tk] = {"name": _s(e.get("name"), 80) or tk, "layer": layer}
+        if _s(e.get("short"), 16):
+            entities[tk]["short"] = _s(e.get("short"), 16)
 
     relations, seen = [], set()
     raw_relations = doc.get("relations") if isinstance(doc.get("relations"), list) else []
@@ -121,7 +126,7 @@ def validate(doc) -> tuple[dict, list[str]]:
         else:
             seen.add((a, b, kind))
             relations.append({"from": a, "to": b, "kind": kind, "what": _s(r.get("what"), 300),
-                              "status": status, "sources": sources, "note": _s(r.get("note"), 300),
+                              "short": _s(r.get("short"), 24), "status": status, "sources": sources, "note": _s(r.get("note"), 300),
                               "checked": _s(r.get("checked"), 10)})
             for tk in (a, b):
                 entities.setdefault(tk, {"name": tk, "layer": ""})
@@ -141,10 +146,11 @@ def load() -> tuple[dict, list[str]]:
 
 def answer(scope: dict[str, str]) -> dict:
     """What GET /api/chain returns. `scope` is {ticker: name} for the companies
-    in the app; a relation is shown when at least one end is one of them."""
+    in the app: they are flagged, and the rest of the map comes along whole, so
+    any company on it can be put in the middle."""
     doc, problems = load()
-    rel = [r for r in doc["relations"] if r["from"] in scope or r["to"] in scope]
-    used = {t for r in rel for t in (r["from"], r["to"])} | set(scope)
+    rel = doc["relations"]
+    used = set(doc["entities"]) | set(scope)
     ents = {t: dict(doc["entities"].get(t) or {"name": scope.get(t, t), "layer": ""}) for t in used}
     for t, name in scope.items():
         ents[t]["in_app"] = True

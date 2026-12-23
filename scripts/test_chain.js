@@ -2,28 +2,22 @@
 "use strict";
 const assert = require("assert");
 const path = require("path");
-const { layout, edgePath, groupFor, scenarioQuestion, counts } = require(path.join(__dirname, "..", "app", "static", "chain.js"));
+const { layerRows, companyGraph, rolesFor, defaultCompany, shortName, fit, groupFor, scenarioQuestion, counts } = require(path.join(__dirname, "..", "app", "static", "chain.js"));
 
 const layers = [{ id: "foundry", name: "Foundry" }, { id: "chips", name: "Chips" }, { id: "cloud", name: "Cloud" }];
 const ents = {
   ZED: { name: "Zed", layer: "cloud" }, ACME: { name: "Acme", layer: "chips", in_app: true },
   RIVAL: { name: "Rival", layer: "chips" }, BOLT: { name: "Bolt", layer: "foundry" }, LOST: { name: "Lost", layer: "" },
 };
-const L = layout(ents, layers);
-// Columns follow the layers, empty layers vanish, no-layer companies come last; your own companies lead a column.
-assert.deepStrictEqual(L.cols.map((c) => c.name), ["Foundry", "Chips", "Cloud", "Other"]);
-assert.deepStrictEqual(L.cols[1].tickers, ["ACME", "RIVAL"]);
-assert.ok(L.pos.BOLT.x < L.pos.ACME.x && L.pos.ACME.x < L.pos.ZED.x && L.pos.ACME.y < L.pos.RIVAL.y);
-assert.ok(L.width > L.pos.LOST.x && L.height > L.pos.RIVAL.y);
-assert.deepStrictEqual(layout({ A: { name: "A", layer: "chips" } }, layers).cols.map((c) => c.id), ["chips"]);
-
-// Paths: forward edges go right-to-left sides, same-column edges loop out to the right, backward ones mirror.
-const fwd = edgePath(L.pos.BOLT, L.pos.ACME);
-assert.ok(fwd.startsWith("M" + (L.pos.BOLT.x + 112)) && fwd.endsWith(" " + L.pos.ACME.x + " " + (L.pos.ACME.y + 14)));
-const same = edgePath(L.pos.ACME, L.pos.RIVAL);
-assert.ok(same.startsWith("M" + (L.pos.ACME.x + 112)) && /C\d+/.test(same));
-const back = edgePath(L.pos.ZED, L.pos.ACME);
-assert.ok(back.startsWith("M" + L.pos.ZED.x));
+// Rows follow the layers, empty layers vanish, no-layer companies come last; your own companies lead a row.
+const rows = layerRows(ents, layers);
+assert.deepStrictEqual(rows.map((r) => r.name), ["Foundry", "Chips", "Cloud", "Other"]);
+assert.deepStrictEqual(rows[1].tickers, ["ACME", "RIVAL"]);
+assert.deepStrictEqual(layerRows({ A: { name: "A", layer: "chips" } }, layers).map((r) => r.id), ["chips"]);
+assert.strictEqual(fit("Semiconductor", 60, 6), "Semicondu\u2026");
+const named = { A: { name: "Advanced Micro Devices" }, B: { name: "Nebius" }, C: { name: "Micron Technology", short: "Micron" } };
+assert.deepStrictEqual(["A", "B", "C", "D"].map((t) => shortName(named, t)), ["A", "Nebius", "Micron", "D"]);
+assert.strictEqual(fit("Short", 60, 6), "Short");
 
 // One company's neighbours, grouped, confirmed ahead of guesses.
 const rel = [
@@ -39,6 +33,54 @@ assert.deepStrictEqual(g.customers.map((r) => r.other), ["ZED"]);
 assert.strictEqual(g.competitors.length, 2);
 assert.deepStrictEqual([g.stakes.length, g.holders.length, g.partners.length], [1, 1, 1]);
 assert.strictEqual(groupFor("NOBODY", rel).suppliers.length, 0);
+
+// The trade between two companies wins over a stake or a partnership.
+const roles = rolesFor("ACME", rel);
+assert.deepStrictEqual([roles.BOLT, roles.ZED.role, roles.RIVAL.role], [{ role: "supplier", guess: true }, "customer", "rival"]);
+// The screen opens on your best-connected company; without one of yours, on the best-connected one.
+assert.strictEqual(defaultCompany(ents, rel), "ACME");
+assert.strictEqual(defaultCompany({ BOLT: {}, ZED: {} }, [{ from: "BOLT", to: "ZED" }]), "BOLT");
+assert.strictEqual(defaultCompany({}, []), "");
+
+/* The graph of one company. Whatever the width and however many neighbours: no box on
+   another box, no line through a box, no label on a box, nothing past the edges. */
+const overlap = (a, b) => a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
+function checkGraph(ticker, e, r, width) {
+  const G = companyGraph(ticker, e, r, width), at = ticker + " at " + width;
+  G.boxes.forEach((a, i) => {
+    assert.ok(a.x >= -0.01 && a.x + a.w <= G.width + 0.01 && a.y >= 0 && a.y + a.h <= G.height, at + ": outside: " + a.t);
+    G.boxes.slice(i + 1).forEach((b) => assert.ok(!overlap(a, b), at + ": " + a.t + " on " + b.t));
+  });
+  const segs = G.lines.flatMap((l) => l.pts.slice(1).map((p, i) => {
+    const q = l.pts[i];
+    return { x: Math.min(p[0], q[0]), y: Math.min(p[1], q[1]), w: Math.abs(p[0] - q[0]) || 0.1, h: Math.abs(p[1] - q[1]) || 0.1 };
+  }));
+  const texts = G.labels.map((l) => { const w = l.text.length * 6; return { x: l.anchor === "middle" ? l.x - w / 2 : l.x, y: l.y - 9, w, h: 11, t: l.text }; });
+  for (const b of G.boxes) {
+    for (const s of segs) assert.ok(!overlap(s, b), at + ": a line runs through " + b.t);
+    for (const t of texts) assert.ok(!overlap(t, b), at + ": '" + t.t + "' is on " + b.t);
+  }
+  for (const t of texts) for (const s of segs) assert.ok(!overlap(t, s), at + ": a line runs through '" + t.t + "'");
+  return G;
+}
+const many = { HUB: { name: "Hub", layer: "chips" } }, links = [];
+for (let i = 0; i < 12; i++) for (const k of ["S", "C", "R", "P", "I"]) many[k + i] = { name: "Company number " + k + i, layer: "chips" };
+const link = (from, to, kind, i) => links.push({ from, to, kind, status: i % 3 ? "confirmed" : "guess" });
+for (const [s, c, o] of [[0, 0, 0], [1, 5, 3], [3, 0, 1], [5, 5, 0], [6, 1, 7], [11, 5, 5], [12, 12, 12]]) {
+  links.length = 0;
+  for (let i = 0; i < s; i++) link("S" + i, "HUB", "supplies", i);
+  for (let i = 0; i < c; i++) { link("HUB", "C" + i, "supplies", i); if (i % 2) { link("C" + i, "S0", "supplies", i); link("C" + i, "S1", "supplies", i); } }
+  for (let i = 0; i < o; i++) { link("HUB", "R" + i, "competes", i); link("HUB", "P" + i, "partner", i); link("HUB", "I" + i, "invests", i); }
+  for (const width of [280, 335, 460, 640, 798, 1100, 1500]) {
+    const G = checkGraph("HUB", many, links, width);
+    assert.strictEqual(G.boxes.filter((b) => b.kind === "supplier").length, s);
+    assert.strictEqual(G.boxes.filter((b) => b.kind === "customer").length, c);
+    assert.strictEqual(G.boxes.filter((b) => b.kind === "hub").length, 1);
+  }
+}
+// Suppliers sit above the company, customers below it.
+const small = checkGraph("ACME", ents, rel.filter((r) => r.from !== "XEN"), 800), boxOf = (k) => small.boxes.find((b) => b.kind === k);
+assert.ok(boxOf("supplier").y < boxOf("hub").y && boxOf("hub").y < boxOf("customer").y);
 
 assert.deepStrictEqual(counts(rel), { confirmed: 4, guess: 5 });
 const q = scenarioQuestion("Acme Chips", "ACME", "down");

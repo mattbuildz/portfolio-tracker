@@ -1,4 +1,4 @@
-/* Supply chain (chain.js): the map, the relations table and the side panel.
+/* Supply chain (chain.js): the company graph, the whole chain, the relations table and the side panel.
    Only the app's own tokens, so the dark theme needs no rules of its own. */
 
 .ch-card { margin-bottom: 14px; }
@@ -21,27 +21,63 @@
 .ch-side { padding: 16px 18px; max-height: 80vh; overflow-y: auto; position: sticky; top: 72px; }
 @media (max-width: 1100px) { .ch-body { grid-template-columns: 1fr; } .ch-side { position: static; max-height: none; } }
 
-.ch-scroll { overflow-x: auto; padding: 0 6px; }
-.ch-svg { display: block; max-width: none; }
-.ch-colhead { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; fill: var(--faint); }
-.ch-edge { fill: none; stroke-width: 1.4; opacity: .26; }
-.ch-edge.guess { stroke-dasharray: 5 4; }
-.ch-edge.on { opacity: .95; stroke-width: 2.2; }
-.ch-edge.dim { opacity: .07; }
-.ch-node { cursor: pointer; outline: none; }
+#ch-graph { margin: 14px 20px 0; }
+.ch-svg { display: block; overflow: visible; }
+.ch-lab { font-size: 13px; font-weight: 600; fill: var(--ink); }
+.ch-lab.side { font-size: 11.5px; fill: var(--muted); }
+.ch-lab.faint { font-size: 11px; font-weight: 400; fill: var(--muted); }
+.ch-line { fill: none; stroke-width: 1.8; }
+.ch-line.guess { stroke-dasharray: 5 4; }
+.ch-line.supplier { stroke: var(--amber); }
+.ch-line.customer { stroke: var(--blue); }
+.ch-tip.supplier { fill: var(--amber); }
+.ch-tip.customer { fill: var(--blue); }
+.ch-node { outline: none; }
+.ch-node[role] { cursor: pointer; }
 .ch-node rect { fill: var(--card); stroke: var(--line); stroke-width: 1; }
-.ch-node text { font-family: var(--mono); font-size: 11.5px; fill: var(--body); pointer-events: none; }
-.ch-node.mine rect { stroke: var(--teal); stroke-width: 1.6; }
-.ch-node.mine text { fill: var(--ink); font-weight: 700; }
-.ch-node:hover rect, .ch-node:focus-visible rect { stroke: var(--blue); stroke-width: 2; }
-.ch-node.sel rect { fill: var(--blue); stroke: var(--blue); }
-.ch-node.sel text { fill: #fff; }
-.ch-node.dim { opacity: .35; }
-.ch-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 20px 0; font-size: 12px; color: var(--muted); }
+.ch-node text { pointer-events: none; }
+.ch-node .nm { font-size: 13px; font-weight: 600; fill: var(--ink); }
+.ch-node .sub { font-size: 11px; fill: var(--muted); }
+.ch-node.next .nm, .ch-node.rival .nm, .ch-node.partner .nm, .ch-node.stake .nm { font-size: 11.5px; font-weight: 400; }
+.ch-node.rival rect { stroke: var(--red); }
+.ch-node.partner rect { stroke: var(--purple); }
+.ch-node.stake rect { stroke: var(--amber); }
+.ch-node.mine .nm { fill: var(--teal); font-weight: 700; }
+.ch-node.mine.supplier rect, .ch-node.mine.customer rect, .ch-node.mine.next rect { stroke: var(--teal); stroke-width: 1.6; }
+.ch-node.guess rect { stroke-dasharray: 5 4; }
+.ch-node.hub rect { fill: var(--blue); stroke: none; }
+.ch-node.hub .nm { font-size: 17px; font-weight: 600; fill: #fff; }
+.ch-node.hub .sub { font-size: 11.5px; fill: #fff; }
+.ch-node[role]:hover rect, .ch-node:focus-visible rect { stroke: var(--blue); stroke-width: 2; }
+
+.ch-rows { display: grid; gap: 8px; padding: 14px 20px 0; }
+.ch-row { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 6px 12px; background: var(--sunken); border-radius: var(--radius-sm); padding: 8px 12px; }
+.ch-layer { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.ch-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 7px; }
+.ch-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; height: 42px; padding: 0 4px; font: inherit; font-size: 12px; line-height: 1.25; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.ch-cell span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-cell small { font-size: 10.5px; }
+.ch-cell.off { color: var(--muted); }
+.ch-cell.mine { border-color: var(--teal); color: var(--teal); font-weight: 700; }
+.ch-cell.mine small { font-weight: 400; }
+.ch-cell.supplier { background: var(--amber-wash); border-color: var(--amber); }
+.ch-cell.supplier small { color: var(--amber-ink); }
+.ch-cell.customer { background: var(--blue-wash); border-color: var(--blue); }
+.ch-cell.customer small { color: var(--blue-ink); }
+.ch-cell.rival { background: var(--red-wash); border-color: var(--red); }
+.ch-cell.rival small { color: var(--red); }
+.ch-cell.partner, .ch-cell.stake { background: var(--purple-wash); border-color: var(--purple); }
+.ch-cell.partner small, .ch-cell.stake small { color: var(--purple); }
+.ch-cell.guess { border-style: dashed; }
+.ch-cell.sel { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+.ch-cell:hover, .ch-cell:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+@media (max-width: 640px) { .ch-row { grid-template-columns: 1fr; } }
+
+.ch-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 16px 20px 0; font-size: 12px; color: var(--muted); }
 .ch-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.ch-legend i { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
-.ch-legend i.dash { background: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 9px); }
-.ch-legend i.box { height: 11px; width: 16px; border: 1.6px solid var(--teal); background: var(--card); border-radius: 3px; }
+.ch-legend .mine { color: var(--teal); }
+.ch-legend i { width: 18px; border-top: 2px solid var(--muted); }
+.ch-legend i.dash { border-top-style: dashed; }
 
 .ch-chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
 .ch-chip.ok { background: var(--teal-wash, #E5F4EC); color: var(--teal); }

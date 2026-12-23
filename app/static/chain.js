@@ -1,9 +1,11 @@
 "use strict";
 
-/* Supply chain: a map of who sells to whom among your companies, from
-   GET /api/chain (app/chain.py). Every relation carries a status, "confirmed"
-   with named sources or "guess" with a reason, and the page shows it on every
-   line. Nothing here fetches or edits: the file is collected elsewhere.
+/* Supply chain: who sells to whom around your companies, from GET /api/chain
+   (app/chain.py). Three views share one selected company: Company (it in the
+   middle, suppliers above, customers below), Whole chain (every company in rows,
+   upstream to downstream) and Relations (the table). Every relation carries a
+   status, "confirmed" with named sources or "guess" with a reason, and every view
+   shows it. Nothing here fetches or edits: the file is collected elsewhere.
 
    The top half is pure (layout, grouping, the questions put to the Analyst)
    and is what scripts/test_chain.js checks. The bottom half touches the page.
@@ -12,43 +14,152 @@
 (function () {
   /* ---------- pure ---------- */
 
-  const NODE_W = 112, NODE_H = 28, COL_GAP = 74, ROW_GAP = 10, PAD = 20, HEAD = 34;
+  const GAP = 10, NODE_H = 44, NODE_MIN = 140, ROW_GAP = 8, HUB_W = 180, HUB_H = 62, CHIP_H = 21, NEXT_H = 25;
 
-  /* Columns follow the layers, upstream to downstream; a layer with no company is
-     left out, and companies without a layer go in a last column. Inside a column
-     your own companies come first. */
-  function layout(entities, layers) {
-    const order = layers.map((l) => l.id).concat([""]);
-    const names = Object.fromEntries(layers.map((l) => [l.id, l.name]).concat([["", "Other"]]));
-    const cols = [];
-    for (const id of order) {
-      const tickers = Object.keys(entities).filter((t) => (entities[t].layer || "") === id)
-        .sort((a, b) => (entities[b].in_app ? 1 : 0) - (entities[a].in_app ? 1 : 0) || a.localeCompare(b));
-      if (tickers.length) cols.push({ id, name: names[id], tickers });
-    }
-    const pos = {};
-    cols.forEach((c, ci) => c.tickers.forEach((t, ri) => {
-      pos[t] = { col: ci, x: PAD + ci * (NODE_W + COL_GAP), y: PAD + HEAD + ri * (NODE_H + ROW_GAP) };
-    }));
-    const rows = Math.max(1, ...cols.map((c) => c.tickers.length));
-    return { cols, pos, width: PAD * 2 + cols.length * NODE_W + Math.max(0, cols.length - 1) * COL_GAP,
-      height: PAD * 2 + HEAD + rows * (NODE_H + ROW_GAP) - ROW_GAP };
+  /* The rows of the whole-chain view follow the layers, upstream to downstream; a
+     layer with no company is left out, and companies without a layer go last.
+     Inside a row your own companies come first. */
+  function layerRows(entities, layers) {
+    return layers.concat([{ id: "", name: "Other" }]).map((l) => ({
+      id: l.id, name: l.name,
+      tickers: Object.keys(entities).filter((t) => (entities[t].layer || "") === l.id)
+        .sort((a, b) => (entities[b].in_app ? 1 : 0) - (entities[a].in_app ? 1 : 0) || a.localeCompare(b)),
+    })).filter((r) => r.tickers.length);
   }
 
-  /* An SVG path between two nodes. Forward edges leave the right side and arrive
-     on the left; an edge inside one column, or going back, loops out to the side. */
-  function edgePath(a, b) {
-    const ay = a.y + NODE_H / 2, by = b.y + NODE_H / 2;
-    if (a.col < b.col) {
-      const x1 = a.x + NODE_W, x2 = b.x, dx = Math.max(30, (x2 - x1) / 2);
-      return "M" + x1 + " " + ay + " C" + (x1 + dx) + " " + ay + " " + (x2 - dx) + " " + by + " " + x2 + " " + by;
+  /* A name for a small box: the short one from the file, else the full one when it fits, else the ticker. */
+  const shortName = (entities, t) => {
+    const e = entities[t] || {};
+    return e.short || (e.name && e.name.length <= 14 ? e.name : t);
+  };
+  /* SVG text does not wrap or clip, so a label is cut to the width it has. */
+  const fit = (text, width, perChar) => {
+    const max = Math.max(3, Math.floor(width / perChar));
+    return text.length > max ? text.slice(0, max - 1).trimEnd() + "\u2026" : text;
+  };
+
+  /* The graph of one company, as plain numbers: boxes, lines, arrowheads and
+     labels. A line never passes behind a box: when a group fits in one row each
+     box gets its own line, otherwise one line stands for the whole group. */
+  function companyGraph(ticker, entities, relations, width) {
+    const W = Math.max(280, Math.floor(width)), cx = W / 2;
+    const per = Math.max(1, Math.min(5, Math.floor((W + GAP) / (NODE_MIN + GAP))));
+    const w = (W - (per - 1) * GAP) / per;
+    const g = groupFor(ticker, relations);
+    const boxes = [], lines = [], heads = [], labels = [];
+    const label = (x, y, text, cls, anchor) => labels.push({ x, y, text, cls: cls || "head", anchor: anchor || "start" });
+    const line = (pts, kind, guess) => lines.push({ pts, kind, guess: !!guess });
+    const place = (items, y, kind) => {
+      items.forEach((r, i) => {
+        const row = Math.floor(i / per), inRow = Math.min(per, items.length - row * per);
+        const x0 = cx - (inRow * w + (inRow - 1) * GAP) / 2;
+        boxes.push({ t: r.other, kind, x: x0 + (i % per) * (w + GAP), y: y + row * (NODE_H + ROW_GAP), w, h: NODE_H,
+          sub: r.short || "", guess: r.status === "guess" });
+      });
+      const rows = Math.ceil(items.length / per);
+      return y + rows * NODE_H + (rows - 1) * ROW_GAP;
+    };
+    /* Small boxes that wrap: rivals, partners, stakes. Returns where they end. */
+    const chips = (x0, room, y, groups) => {
+      let bottom = 0;
+      for (const [title, items, kind] of groups) {
+        if (!items.length) continue;
+        label(x0, y, title, "side");
+        let x = x0;
+        y += 6;
+        for (const r of items) {
+          const cw = Math.min(room, Math.ceil(shortName(entities, r.other).length * 6.9) + 14);
+          if (x > x0 && x + cw > x0 + room) { x = x0; y += CHIP_H + 4; }
+          boxes.push({ t: r.other, kind, x, y, w: cw, h: CHIP_H, guess: r.status === "guess" });
+          x += cw + 5;
+        }
+        bottom = y + CHIP_H;
+        y = bottom + 17;
+      }
+      return bottom;
+    };
+
+    // Suppliers, above.
+    label(0, 14, "Suppliers (" + g.suppliers.length + ")");
+    let hubY;
+    if (g.suppliers.length) {
+      const bottom = place(g.suppliers, 24, "supplier");
+      hubY = bottom + (g.suppliers.length > 1 ? 60 : 46);
+      if (g.suppliers.length <= per) {
+        for (const b of boxes) line([[b.x + w / 2, bottom], [b.x + w / 2, bottom + 20], [cx, bottom + 20], [cx, hubY - 7]], "supplier", b.guess);
+      } else {
+        line([[0, bottom + 8], [W, bottom + 8]], "supplier");
+        line([[cx, bottom + 8], [cx, hubY - 7]], "supplier");
+      }
+      heads.push({ x: cx, y: hubY, kind: "supplier" });
+    } else {
+      label(0, 33, "None on the map", "faint");
+      hubY = 68;
     }
-    if (a.col > b.col) {
-      const x1 = a.x, x2 = b.x + NODE_W, dx = Math.max(30, (x1 - x2) / 2);
-      return "M" + x1 + " " + ay + " C" + (x1 - dx) + " " + ay + " " + (x2 + dx) + " " + by + " " + x2 + " " + by;
+    boxes.push({ t: ticker, kind: "hub", x: cx - HUB_W / 2, y: hubY, w: HUB_W, h: HUB_H });
+    const hubEnd = hubY + HUB_H;
+
+    // Everyone who is neither, beside the company; on a narrow screen, at the end.
+    const left = [["Partners", g.partners, "partner"], ["Holds a stake in", g.stakes, "stake"], ["Held in part by", g.holders, "stake"]];
+    const right = [["Competes with", g.competitors, "rival"]];
+    const room = cx - HUB_W / 2 - 24, beside = room >= 190;
+    const sideEnd = beside ? Math.max(chips(0, room, hubY - 14, left), chips(cx + HUB_W / 2 + 24, room, hubY - 14, right)) : 0;
+    const push = Math.max(0, sideEnd + 10 - hubEnd);
+
+    // Customers, below.
+    label(0, hubEnd + 16 + push, "Customers (" + g.customers.length + ")");
+    let end;
+    if (g.customers.length) {
+      const top = hubEnd + 54 + push, first = boxes.length;
+      end = place(g.customers, top, "customer");
+      const mine = boxes.slice(first);
+      if (g.customers.length <= per) {
+        for (const b of mine) {
+          line([[cx, hubEnd], [cx, top - 28], [b.x + w / 2, top - 28], [b.x + w / 2, top - 7]], "customer", b.guess);
+          heads.push({ x: b.x + w / 2, y: top, kind: "customer" });
+        }
+        // One step further: whom those customers sell to.
+        const next = mine.map((b) => groupFor(b.t, relations).customers.filter((r) => r.other !== ticker));
+        if (next.some((n) => n.length)) {
+          label(0, end + 28, "Where it goes next");
+          const y = end + 40;
+          next.forEach((items, i) => {
+            const b = mine[i];
+            if (!items.length) label(b.x + w / 2, y + 17, "none on the map", "faint", "middle");
+            items.forEach((r, k) => boxes.push({ t: r.other, kind: "next", x: b.x + 12, y: y + k * (NEXT_H + 6), w: w - 24, h: NEXT_H, guess: r.status === "guess" }));
+          });
+          end = y + Math.max(1, ...next.map((n) => n.length)) * (NEXT_H + 6) - 6;
+        }
+      } else {
+        line([[cx, hubEnd], [cx, top - 17]], "customer");
+        line([[0, top - 8], [W, top - 8]], "customer");
+        heads.push({ x: cx, y: top - 8, kind: "customer" });
+      }
+    } else {
+      end = hubEnd + 35 + push;
+      label(0, end, "None on the map", "faint");
     }
-    const x = a.x + NODE_W, bulge = 34 + Math.min(40, Math.abs(by - ay) / 6);
-    return "M" + x + " " + ay + " C" + (x + bulge) + " " + ay + " " + (x + bulge) + " " + by + " " + x + " " + by;
+    if (!beside) end = Math.max(end, chips(0, W, end + 28, right.concat(left)));
+    return { width: W, height: end + 8, boxes, lines, heads, labels };
+  }
+
+  /* What each neighbour is to one company. A pair can have several relations (a
+     customer that is also part-owned); the trade between them wins. */
+  function rolesFor(ticker, relations) {
+    const g = groupFor(ticker, relations), roles = {};
+    for (const [key, role] of [["suppliers", "supplier"], ["customers", "customer"], ["competitors", "rival"], ["partners", "partner"], ["stakes", "stake"], ["holders", "stake"]]) {
+      for (const r of g[key]) if (!roles[r.other]) roles[r.other] = { role, guess: r.status === "guess" };
+    }
+    return roles;
+  }
+
+  /* The company the screen opens on: yours with the most relations, or the best
+     connected one when none of yours is on the map. */
+  function defaultCompany(entities, relations) {
+    const n = {};
+    for (const r of relations) for (const t of [r.from, r.to]) n[t] = (n[t] || 0) + 1;
+    const all = Object.keys(n).filter((t) => entities[t]).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+    return all.find((t) => entities[t].in_app) || all[0] || "";
   }
 
   /* What one company has to do with the rest, in the order a reader wants it. */
@@ -85,19 +196,18 @@
     return c;
   }
 
-  const api_ = { layout, edgePath, groupFor, scenarioQuestion, counts, KIND_TEXT };
+  const api_ = { layerRows, companyGraph, rolesFor, defaultCompany, shortName, fit, groupFor, scenarioQuestion, counts, KIND_TEXT };
   if (typeof module !== "undefined" && module.exports) module.exports = api_;
   if (typeof document === "undefined" || !document.getElementById("panel-chain")) return;
 
   /* ---------- the page ---------- */
 
-  const S = { data: null, view: "map", confirmedOnly: false, selected: "", filter: "", error: "", loading: false };
+  const S = { data: null, view: "company", confirmedOnly: false, selected: "", filter: "", error: "", loading: false };
   const panel = $("panel-chain");
   TABS.push("chain");
   $("tab-chain").addEventListener("click", () => showTab("chain"));
   new MutationObserver(() => { if (!panel.hidden) onShow(); }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
 
-  const KIND_COLOR = { supplies: "var(--blue)", invests: "var(--amber)", competes: "var(--red)", partner: "var(--purple)" };
   const visible = () => (S.data ? S.data.relations.filter((r) => !S.confirmedOnly || r.status === "confirmed") : []);
   const nameOf = (t) => (S.data.entities[t] && S.data.entities[t].name) || t;
 
@@ -107,7 +217,8 @@
     try { S.data = await api("/api/chain"); S.error = ""; }
     catch (err) { S.error = err.message || "The map could not be loaded."; }
     S.loading = false;
-    if (S.data && S.selected && !S.data.entities[S.selected]) S.selected = "";
+    if (S.data && !S.data.entities[S.selected]) S.selected = "";
+    if (S.data && !S.selected) S.selected = defaultCompany(S.data.entities, S.data.relations);
     draw();
   }
 
@@ -134,7 +245,7 @@
     const d = S.data, t = S.selected;
     if (!t) {
       const c = counts(d.relations);
-      return '<div class="ch-hint"><h3>Pick a company</h3><p>Click a box on the map to see who supplies it, who buys from it, who competes with it, and where each claim comes from.</p>' +
+      return '<div class="ch-hint"><h3>Pick a company</h3><p>Click a company to see who supplies it, who buys from it, who competes with it, and where each claim comes from.</p>' +
         '<p><span class="ch-chip ok">Confirmed</span> a named source says so, with a link.<br><span class="ch-chip guess">Guess</span> an inference; the reason is written next to it.</p>' +
         "<p class=\"ch-faint\">" + c.confirmed + " confirmed \u00b7 " + c.guess + " guesses" + (d.updated ? " \u00b7 collected " + esc(d.updated) : "") + "</p></div>";
     }
@@ -149,32 +260,41 @@
       (sections || '<p class="ch-faint">No relations recorded for this company' + (S.confirmedOnly ? " that are confirmed" : "") + ".</p>") + "</div>";
   }
 
-  function mapSvg() {
-    const d = S.data, L = layout(d.entities, d.layers), rel = visible();
-    const sel = S.selected;
-    const touch = (r) => sel && (r.from === sel || r.to === sel);
-    const edges = rel.filter((r) => (r.kind === "supplies" || r.kind === "invests") || touch(r)).map((r) => {
-      const a = L.pos[r.from], b = L.pos[r.to];
-      if (!a || !b) return "";
-      const on = touch(r), dim = sel && !on;
-      return '<path class="ch-edge' + (r.status === "guess" ? " guess" : "") + (on ? " on" : "") + (dim ? " dim" : "") + '" d="' + edgePath(a, b) +
-        '" style="stroke:' + KIND_COLOR[r.kind] + '"><title>' + esc(r.from + " " + KIND_TEXT[r.kind] + " " + r.to + " (" + r.status + ")") + "</title></path>";
+  const LEGEND = '<div class="ch-legend"><span><i class="line"></i>solid = confirmed</span><span><i class="line dash"></i>dashed = guess</span><span class="mine">green = in your app</span></div>';
+
+  function companySvg(width) {
+    const d = S.data, G = companyGraph(S.selected, d.entities, visible(), width);
+    const layerName = (t) => { const l = d.layers.find((x) => x.id === d.entities[t].layer); return l ? l.name : ""; };
+    const lines = G.lines.slice().sort((a, b) => (b.guess ? 1 : 0) - (a.guess ? 1 : 0)).map((l) =>
+      '<path class="ch-line ' + l.kind + (l.guess ? " guess" : "") + '" d="M' + l.pts.map((p) => p.join(" ")).join("L") + '"/>').join("");
+    const heads = G.heads.map((h) => '<path class="ch-tip ' + h.kind + '" d="M' + (h.x - 5) + " " + (h.y - 9) + "L" + h.x + " " + h.y + "L" + (h.x + 5) + " " + (h.y - 9) + 'Z"/>').join("");
+    const labels = G.labels.map((l) => '<text class="ch-lab ' + l.cls + '" x="' + l.x + '" y="' + l.y + '" text-anchor="' + l.anchor + '">' + esc(l.text) + "</text>").join("");
+    const boxes = G.boxes.map((b) => {
+      const e = d.entities[b.t], mid = b.x + b.w / 2, hub = b.kind === "hub", two = hub || b.kind === "supplier" || b.kind === "customer";
+      const both = b.t + " \u00b7 " + layerName(b.t);
+      const sub = !hub ? b.sub || layerName(b.t) : !layerName(b.t) ? b.t : both.length <= 25 ? both : layerName(b.t);
+      const text = (y, cls, s, per) => '<text class="' + cls + '" x="' + mid + '" y="' + y + '" text-anchor="middle">' + esc(fit(s, b.w - 10, per)) + "</text>";
+      return '<g class="ch-node ' + b.kind + (e.in_app ? " mine" : "") + (b.guess ? " guess" : "") + '" data-t="' + esc(b.t) + '"' + (hub ? "" : ' tabindex="0" role="button"') +
+        ' aria-label="' + esc(e.name + (b.guess ? " (guess)" : "")) + '"><title>' + esc(e.name) + "</title>" +
+        '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="' + (hub ? 8 : 6) + '"/>' +
+        (two ? text(b.y + (hub ? 28 : 19), "nm", shortName(d.entities, b.t), hub ? 9.5 : 7.4) + text(b.y + (hub ? 46 : 35), "sub", sub, 6)
+          : text(b.y + b.h / 2 + 4, "nm", shortName(d.entities, b.t), 6.3)) + "</g>";
     }).join("");
-    const heads = L.cols.map((c, ci) => '<text class="ch-colhead" x="' + (PAD + ci * (NODE_W + COL_GAP)) + '" y="' + (PAD + 12) + '">' + esc(c.name) + "</text>").join("");
-    const linked = new Set();
-    if (sel) rel.forEach((r) => { if (touch(r)) { linked.add(r.from); linked.add(r.to); } });
-    const nodes = Object.keys(L.pos).map((t) => {
-      const p = L.pos[t], e = d.entities[t];
-      const cls = "ch-node" + (e.in_app ? " mine" : "") + (t === sel ? " sel" : "") + (sel && t !== sel && !linked.has(t) ? " dim" : "");
-      return '<g class="' + cls + '" data-t="' + esc(t) + '" tabindex="0" role="button" aria-label="' + esc(e.name) + '"><title>' + esc(e.name) + "</title>" +
-        '<rect x="' + p.x + '" y="' + p.y + '" width="' + NODE_W + '" height="' + NODE_H + '" rx="6"/>' +
-        '<text x="' + (p.x + NODE_W / 2) + '" y="' + (p.y + NODE_H / 2 + 4) + '" text-anchor="middle">' + esc(t.length > 9 ? t.slice(0, 8) + "\u2026" : t) + "</text></g>";
-    }).join("");
-    return '<div class="ch-scroll"><svg class="ch-svg" viewBox="0 0 ' + L.width + " " + L.height + '" width="' + L.width + '" height="' + L.height +
-      '" role="group" aria-label="Supply chain map">' + heads + edges + nodes + "</svg></div>" +
-      '<div class="ch-legend"><span><i style="background:var(--blue)"></i>supplies</span><span><i style="background:var(--amber)"></i>stake</span>' +
-      (sel ? '<span><i style="background:var(--red)"></i>competes</span><span><i style="background:var(--purple)"></i>partners</span>' : "") +
-      '<span><i class="dash"></i>dashed = guess</span><span><i class="box"></i>outlined = in your app</span></div>';
+    return '<svg class="ch-svg" viewBox="0 0 ' + G.width + " " + G.height + '" width="' + G.width + '" height="' + G.height +
+      '" role="group" aria-label="Suppliers and customers of ' + esc(nameOf(S.selected)) + '">' + lines + heads + labels + boxes + "</svg>";
+  }
+
+  const ROLE_TEXT = { supplier: "supplier", customer: "customer", rival: "competitor", partner: "partner", stake: "stake" };
+
+  function wholeHtml() {
+    const d = S.data, roles = S.selected ? rolesFor(S.selected, visible()) : {};
+    return '<div class="ch-rows">' + layerRows(d.entities, d.layers).map((l) =>
+      '<div class="ch-row"><div class="ch-layer">' + esc(l.name) + '</div><div class="ch-cells">' + l.tickers.map((t) => {
+        const e = d.entities[t], sel = t === S.selected, r = roles[t];
+        const cls = "ch-cell" + (e.in_app ? " mine" : "") + (sel ? " sel" : r ? " " + r.role + (r.guess ? " guess" : "") : S.selected ? " off" : "");
+        return '<button type="button" class="' + cls + '" data-t="' + esc(t) + '" aria-pressed="' + sel + '" title="' + esc(e.name) + '"><span>' + esc(shortName(d.entities, t)) + "</span>" +
+          (sel || r ? "<small>" + (sel ? "selected" : ROLE_TEXT[r.role]) + "</small>" : "") + "</button>";
+      }).join("") + "</div></div>").join("") + "</div>";
   }
 
   function tableHtml() {
@@ -192,6 +312,24 @@
       (body || '<tr><td colspan="6" class="ch-faint">Nothing matches.</td></tr>') + "</tbody></table></div>";
   }
 
+  const VIEW_HINT = {
+    company: "Click any company to put it in the middle.",
+    whole: "Click a company to see who it works with; switch to Company for its graph.",
+    table: "Every relation, with its source.",
+  };
+
+  /* The graph is laid out for the width it has, so it is drawn once the card is on the page. */
+  let drawnWidth = 0;
+  function drawGraph() {
+    const el = $("ch-graph");
+    drawnWidth = el ? el.clientWidth : 0;
+    if (el && drawnWidth) el.innerHTML = companySvg(drawnWidth);
+  }
+  new ResizeObserver(() => {
+    const el = $("ch-graph");
+    if (el && el.clientWidth && Math.abs(el.clientWidth - drawnWidth) > 1) { drawGraph(); wireNodes(); }
+  }).observe(panel);
+
   function draw() {
     if (S.error && !S.data) { panel.innerHTML = '<section class="card ch-card"><p class="ch-msg">' + esc(S.error) + "</p></section>"; return; }
     const d = S.data;
@@ -200,34 +338,49 @@
     const problems = d.problems && d.problems.length
       ? '<div class="ch-problems"><b>' + d.problems.length + " line" + (d.problems.length === 1 ? "" : "s") + " in the file were skipped:</b> " + esc(d.problems.slice(0, 3).join("; ")) + (d.problems.length > 3 ? "\u2026" : "") + "</div>" : "";
     const head = '<section class="card ch-card"><div class="ch-top"><div><h2 class="ch-title">Supply chain</h2>' +
-      '<div class="ch-sub">Who sells to whom, between your companies and the ones around them. ' + c.confirmed + " confirmed \u00b7 " + c.guess + " guesses" +
+      '<div class="ch-sub">' + VIEW_HINT[S.view] + " " + c.confirmed + " confirmed \u00b7 " + c.guess + " guesses" +
       (d.updated ? " \u00b7 collected " + esc(d.updated) : "") + "</div></div>" +
       '<div class="ch-controls"><div class="ch-seg" role="group" aria-label="View">' +
-      [["map", "Map"], ["table", "Relations"]].map(([k, l]) => '<button type="button" data-view="' + k + '" aria-pressed="' + (S.view === k) + '">' + l + "</button>").join("") + "</div>" +
+      [["company", "Company"], ["whole", "Whole chain"], ["table", "Relations"]].map(([k, l]) => '<button type="button" data-view="' + k + '" aria-pressed="' + (S.view === k) + '">' + l + "</button>").join("") + "</div>" +
       '<label class="ch-check"><input type="checkbox" id="ch-conf"' + (S.confirmedOnly ? " checked" : "") + "> Confirmed only</label>" +
       (S.view === "table" ? '<input type="search" id="ch-filter" class="ch-filter" placeholder="Filter relations" value="' + esc(S.filter) + '">' : "") + "</div></div>" + problems + "</section>";
     if (!d.relations.length) {
       panel.innerHTML = head + '<section class="card ch-card"><p class="ch-msg"><b>No relations yet.</b> The map is read from <code>data/chain/relations.json</code>, which is collected from public sources ' +
         "with a link for every confirmed claim. Ask Claude Code to build or refresh it; the Analyst only reads.</p></section>";
     } else {
-      panel.innerHTML = head + '<div class="ch-body ' + S.view + '"><section class="card ch-card ch-main">' + (S.view === "map" ? mapSvg() : tableHtml()) + "</section>" +
+      panel.innerHTML = head + '<div class="ch-body ' + S.view + '"><section class="card ch-card ch-main">' + (S.view === "company" ? '<div id="ch-graph"></div>' + LEGEND : S.view === "whole" ? wholeHtml() + LEGEND : tableHtml()) + "</section>" +
         '<aside class="card ch-card ch-side" id="ch-side">' + detail() + "</aside></div>";
     }
+    drawGraph();
     wire();
   }
 
   function pick(t) { S.selected = t; draw(); const side = $("ch-side"); if (side && window.innerWidth < 1100) side.scrollIntoView({ block: "nearest" }); }
 
+  function wireNodes() {
+    panel.querySelectorAll(".ch-node[role]").forEach((n) => {
+      n.addEventListener("click", () => pick(n.dataset.t));
+      n.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(n.dataset.t); } });
+    });
+  }
+
   function wire() {
-    panel.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { S.view = b.dataset.view; draw(); }));
+    panel.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
+      S.view = b.dataset.view;
+      if (S.view === "company" && !S.selected) S.selected = defaultCompany(S.data.entities, S.data.relations);
+      draw();
+      const now = panel.querySelector('[data-view="' + S.view + '"]'); if (now) now.focus();
+    }));
     const conf = $("ch-conf"); if (conf) conf.addEventListener("change", () => { S.confirmedOnly = conf.checked; draw(); });
     const flt = $("ch-filter"); if (flt) flt.addEventListener("input", () => {
       S.filter = flt.value; const pos = flt.selectionStart; draw(); const n = $("ch-filter"); if (n) { n.focus(); n.setSelectionRange(pos, pos); }
     });
-    panel.querySelectorAll(".ch-node").forEach((n) => {
-      n.addEventListener("click", () => pick(n.dataset.t === S.selected ? "" : n.dataset.t));
-      n.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(n.dataset.t); } });
-    });
+    wireNodes();
+    panel.querySelectorAll(".ch-cell").forEach((b) => b.addEventListener("click", () => {
+      const t = b.dataset.t;
+      pick(t === S.selected ? "" : t);
+      const now = [...panel.querySelectorAll(".ch-cell")].find((x) => x.dataset.t === t); if (now) now.focus({ preventScroll: true });
+    }));
     panel.querySelectorAll(".ch-link").forEach((b) => b.addEventListener("click", () => pick(b.dataset.t)));
     panel.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => {
       const q = scenarioQuestion(nameOf(S.selected), S.selected, b.dataset.ask);
