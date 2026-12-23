@@ -2,20 +2,25 @@
    Only the app's own tokens, so the dark theme needs no rules of its own. */
 
 .ch-card { margin-bottom: 14px; }
-.ch-top { padding: 16px 20px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.ch-top { padding: 14px 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
 .ch-title { margin: 0; font-family: var(--head); font-size: 20px; letter-spacing: -.01em; color: var(--ink); }
-.ch-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.ch-sub { color: var(--muted); font-size: 13px; padding: 4px 20px 14px; }
 .ch-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ch-seg, .ch-filter { box-sizing: border-box; height: 32px; }
 .ch-seg { display: inline-flex; gap: 2px; background: var(--sunken); border-radius: var(--radius-sm); padding: 2px; }
 .ch-seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 4px; }
 .ch-seg button:hover { color: var(--ink); }
 .ch-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 .ch-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--body); cursor: pointer; }
 .ch-filter { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); width: 190px; }
+.ch-filter.unused { visibility: hidden; }
+@media (max-width: 900px) { .ch-controls { flex-basis: 100%; } .ch-filter { order: 1; } .ch-filter.unused { display: none; } }
 .ch-msg { margin: 0; padding: 18px 20px; color: var(--body); }
 .ch-problems { margin: 0 20px 14px; padding: 8px 12px; font-size: 12px; background: var(--amber-wash, #FFF4DE); color: var(--amber-ink, #8A5A00); border-radius: var(--radius-sm); }
 
-.ch-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
+.ch-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; align-content: start;
+  /* A short view after a long one must not pull the page, and the controls with it. */
+  min-height: calc(100vh - var(--bar) - 94px); }
 .ch-body .ch-card { margin-bottom: 0; }
 .ch-main { padding: 6px 0 12px; min-width: 0; }
 .ch-side { padding: 16px 18px; max-height: 80vh; overflow-y: auto; position: sticky; top: 72px; }
@@ -103,8 +108,13 @@
 .ch-quote { color: var(--faint); font-style: italic; margin-top: 1px; }
 
 .ch-tablewrap { overflow-x: auto; }
-.ch-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+/* Fixed columns: leaving rows out must not resize them. */
+.ch-table { width: 100%; min-width: 760px; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
 .ch-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .ch-table td { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; color: var(--body); }
-.ch-table td:nth-child(4) { min-width: 260px; }
+.ch-table .c-co { width: 112px; }
+.ch-table .c-rel { width: 104px; }
+.ch-table .c-st { width: 106px; }
+.ch-table .c-src { width: 21%; }
+.ch-table td { overflow-wrap: break-word; }
 .ch-table tr:last-child td { border-bottom: 0; }

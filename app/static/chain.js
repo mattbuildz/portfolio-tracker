@@ -40,13 +40,17 @@
 
   /* The graph of one company, as plain numbers: boxes, lines, arrowheads and
      labels. A line never passes behind a box: when a group fits in one row each
-     box gets its own line, otherwise one line stands for the whole group. */
-  function companyGraph(ticker, entities, relations, width) {
+     box gets its own line, otherwise one line stands for the whole group.
+     `confirmedOnly` leaves the guesses out of the picture but keeps their room, so
+     what stays does not move. */
+  function companyGraph(ticker, entities, relations, width, confirmedOnly) {
     const W = Math.max(280, Math.floor(width)), cx = W / 2;
     const per = Math.max(1, Math.min(5, Math.floor((W + GAP) / (NODE_MIN + GAP))));
     const w = (W - (per - 1) * GAP) / per;
     const g = groupFor(ticker, relations);
     const boxes = [], lines = [], heads = [], labels = [];
+    const keep = (x) => !confirmedOnly || !x.guess;                    // a box or a line
+    const shown = (items) => items.filter((r) => !confirmedOnly || r.status === "confirmed");
     const label = (x, y, text, cls, anchor) => labels.push({ x, y, text, cls: cls || "head", anchor: anchor || "start" });
     const line = (pts, kind, guess) => lines.push({ pts, kind, guess: !!guess });
     const place = (items, y, kind) => {
@@ -64,7 +68,7 @@
       let bottom = 0;
       for (const [title, items, kind] of groups) {
         if (!items.length) continue;
-        label(x0, y, title, "side");
+        if (shown(items).length) label(x0, y, title, "side");
         let x = x0;
         y += 6;
         for (const r of items) {
@@ -80,18 +84,19 @@
     };
 
     // Suppliers, above.
-    label(0, 14, "Suppliers (" + g.suppliers.length + ")");
+    label(0, 14, "Suppliers (" + shown(g.suppliers).length + ")");
     let hubY;
     if (g.suppliers.length) {
       const bottom = place(g.suppliers, 24, "supplier");
       hubY = bottom + (g.suppliers.length > 1 ? 60 : 46);
       if (g.suppliers.length <= per) {
         for (const b of boxes) line([[b.x + w / 2, bottom], [b.x + w / 2, bottom + 20], [cx, bottom + 20], [cx, hubY - 7]], "supplier", b.guess);
-      } else {
+      } else if (shown(g.suppliers).length) {
         line([[0, bottom + 8], [W, bottom + 8]], "supplier");
         line([[cx, bottom + 8], [cx, hubY - 7]], "supplier");
       }
-      heads.push({ x: cx, y: hubY, kind: "supplier" });
+      if (shown(g.suppliers).length) heads.push({ x: cx, y: hubY, kind: "supplier" });
+      else label(0, 33, "None confirmed", "faint");
     } else {
       label(0, 33, "None on the map", "faint");
       hubY = 68;
@@ -107,30 +112,32 @@
     const push = Math.max(0, sideEnd + 10 - hubEnd);
 
     // Customers, below.
-    label(0, hubEnd + 16 + push, "Customers (" + g.customers.length + ")");
+    label(0, hubEnd + 16 + push, "Customers (" + shown(g.customers).length + ")");
     let end;
     if (g.customers.length) {
       const top = hubEnd + 54 + push, first = boxes.length;
       end = place(g.customers, top, "customer");
       const mine = boxes.slice(first);
+      if (!shown(g.customers).length) label(0, hubEnd + 35 + push, "None confirmed", "faint");
       if (g.customers.length <= per) {
         for (const b of mine) {
           line([[cx, hubEnd], [cx, top - 28], [b.x + w / 2, top - 28], [b.x + w / 2, top - 7]], "customer", b.guess);
-          heads.push({ x: b.x + w / 2, y: top, kind: "customer" });
+          if (keep(b)) heads.push({ x: b.x + w / 2, y: top, kind: "customer" });
         }
         // One step further: whom those customers sell to.
         const next = mine.map((b) => groupFor(b.t, relations).customers.filter((r) => r.other !== ticker));
         if (next.some((n) => n.length)) {
-          label(0, end + 28, "Where it goes next");
+          if (next.some((n, i) => keep(mine[i]) && shown(n).length)) label(0, end + 28, "Where it goes next");
           const y = end + 40;
           next.forEach((items, i) => {
             const b = mine[i];
-            if (!items.length) label(b.x + w / 2, y + 17, "none on the map", "faint", "middle");
+            if (!keep(b)) return;
+            if (!shown(items).length) label(b.x + w / 2, y + 17, items.length ? "none confirmed" : "none on the map", "faint", "middle");
             items.forEach((r, k) => boxes.push({ t: r.other, kind: "next", x: b.x + 12, y: y + k * (NEXT_H + 6), w: w - 24, h: NEXT_H, guess: r.status === "guess" }));
           });
           end = y + Math.max(1, ...next.map((n) => n.length)) * (NEXT_H + 6) - 6;
         }
-      } else {
+      } else if (shown(g.customers).length) {
         line([[cx, hubEnd], [cx, top - 17]], "customer");
         line([[0, top - 8], [W, top - 8]], "customer");
         heads.push({ x: cx, y: top - 8, kind: "customer" });
@@ -140,7 +147,7 @@
       label(0, end, "None on the map", "faint");
     }
     if (!beside) end = Math.max(end, chips(0, W, end + 28, right.concat(left)));
-    return { width: W, height: end + 8, boxes, lines, heads, labels };
+    return { width: W, height: end + 8, boxes: boxes.filter(keep), lines: lines.filter(keep), heads, labels };
   }
 
   /* What each neighbour is to one company. A pair can have several relations (a
@@ -263,7 +270,7 @@
   const LEGEND = '<div class="ch-legend"><span><i class="line"></i>solid = confirmed</span><span><i class="line dash"></i>dashed = guess</span><span class="mine">green = in your app</span></div>';
 
   function companySvg(width) {
-    const d = S.data, G = companyGraph(S.selected, d.entities, visible(), width);
+    const d = S.data, G = companyGraph(S.selected, d.entities, d.relations, width, S.confirmedOnly);
     const layerName = (t) => { const l = d.layers.find((x) => x.id === d.entities[t].layer); return l ? l.name : ""; };
     const lines = G.lines.slice().sort((a, b) => (b.guess ? 1 : 0) - (a.guess ? 1 : 0)).map((l) =>
       '<path class="ch-line ' + l.kind + (l.guess ? " guess" : "") + '" d="M' + l.pts.map((p) => p.join(" ")).join("L") + '"/>').join("");
@@ -308,7 +315,7 @@
       return "<tr><td><button type=\"button\" class=\"ch-link\" data-t=\"" + esc(r.from) + "\">" + esc(r.from) + "</button></td><td>" + esc(KIND_TEXT[r.kind]) +
         '</td><td><button type="button" class="ch-link" data-t="' + esc(r.to) + '">' + esc(r.to) + "</button></td><td>" + esc(r.what) + "</td><td>" + chip(r.status) + "</td><td>" + src + "</td></tr>";
     }).join("");
-    return '<div class="ch-tablewrap"><table class="ch-table"><thead><tr><th>From</th><th>Relation</th><th>To</th><th>What</th><th>Status</th><th>Source</th></tr></thead><tbody>' +
+    return '<div class="ch-tablewrap"><table class="ch-table"><colgroup><col class="c-co"><col class="c-rel"><col class="c-co"><col><col class="c-st"><col class="c-src"></colgroup><thead><tr><th>From</th><th>Relation</th><th>To</th><th>What</th><th>Status</th><th>Source</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="6" class="ch-faint">Nothing matches.</td></tr>') + "</tbody></table></div>";
   }
 
@@ -337,13 +344,15 @@
     const c = counts(d.relations);
     const problems = d.problems && d.problems.length
       ? '<div class="ch-problems"><b>' + d.problems.length + " line" + (d.problems.length === 1 ? "" : "s") + " in the file were skipped:</b> " + esc(d.problems.slice(0, 3).join("; ")) + (d.problems.length > 3 ? "\u2026" : "") + "</div>" : "";
-    const head = '<section class="card ch-card"><div class="ch-top"><div><h2 class="ch-title">Supply chain</h2>' +
+    /* The controls are the same size in every view (the filter keeps its room when it is
+       not in use) and the hint sits below them, so nothing moves them. */
+    const head = '<section class="card ch-card"><div class="ch-top"><h2 class="ch-title">Supply chain</h2>' +
+      '<div class="ch-controls"><input type="search" id="ch-filter" class="ch-filter' + (S.view === "table" ? "" : " unused") + '" placeholder="Filter relations" aria-label="Filter relations" value="' + esc(S.filter) + '">' +
+      '<div class="ch-seg" role="group" aria-label="View">' +
+      [["whole", "Whole chain"], ["company", "Company"], ["table", "Relations"]].map(([k, l]) => '<button type="button" data-view="' + k + '" aria-pressed="' + (S.view === k) + '">' + l + "</button>").join("") + "</div>" +
+      '<label class="ch-check"><input type="checkbox" id="ch-conf"' + (S.confirmedOnly ? " checked" : "") + "> Confirmed only</label></div></div>" +
       '<div class="ch-sub">' + VIEW_HINT[S.view] + " " + c.confirmed + " confirmed \u00b7 " + c.guess + " guesses" +
-      (d.updated ? " \u00b7 collected " + esc(d.updated) : "") + "</div></div>" +
-      '<div class="ch-controls"><div class="ch-seg" role="group" aria-label="View">' +
-      [["company", "Company"], ["whole", "Whole chain"], ["table", "Relations"]].map(([k, l]) => '<button type="button" data-view="' + k + '" aria-pressed="' + (S.view === k) + '">' + l + "</button>").join("") + "</div>" +
-      '<label class="ch-check"><input type="checkbox" id="ch-conf"' + (S.confirmedOnly ? " checked" : "") + "> Confirmed only</label>" +
-      (S.view === "table" ? '<input type="search" id="ch-filter" class="ch-filter" placeholder="Filter relations" value="' + esc(S.filter) + '">' : "") + "</div></div>" + problems + "</section>";
+      (d.updated ? " \u00b7 collected " + esc(d.updated) : "") + "</div>" + problems + "</section>";
     if (!d.relations.length) {
       panel.innerHTML = head + '<section class="card ch-card"><p class="ch-msg"><b>No relations yet.</b> The map is read from <code>data/chain/relations.json</code>, which is collected from public sources ' +
         "with a link for every confirmed claim. Ask Claude Code to build or refresh it; the Analyst only reads.</p></section>";
@@ -369,9 +378,9 @@
       S.view = b.dataset.view;
       if (S.view === "company" && !S.selected) S.selected = defaultCompany(S.data.entities, S.data.relations);
       draw();
-      const now = panel.querySelector('[data-view="' + S.view + '"]'); if (now) now.focus();
+      const now = panel.querySelector('[data-view="' + S.view + '"]'); if (now) now.focus({ preventScroll: true });
     }));
-    const conf = $("ch-conf"); if (conf) conf.addEventListener("change", () => { S.confirmedOnly = conf.checked; draw(); });
+    const conf = $("ch-conf"); if (conf) conf.addEventListener("change", () => { S.confirmedOnly = conf.checked; draw(); $("ch-conf").focus({ preventScroll: true }); });
     const flt = $("ch-filter"); if (flt) flt.addEventListener("input", () => {
       S.filter = flt.value; const pos = flt.selectionStart; draw(); const n = $("ch-filter"); if (n) { n.focus(); n.setSelectionRange(pos, pos); }
     });

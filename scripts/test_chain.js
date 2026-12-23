@@ -76,6 +76,13 @@ for (const [s, c, o] of [[0, 0, 0], [1, 5, 3], [3, 0, 1], [5, 5, 0], [6, 1, 7], 
     assert.strictEqual(G.boxes.filter((b) => b.kind === "supplier").length, s);
     assert.strictEqual(G.boxes.filter((b) => b.kind === "customer").length, c);
     assert.strictEqual(G.boxes.filter((b) => b.kind === "hub").length, 1);
+    // "Confirmed only" drops the guesses and moves nothing that stays.
+    const only = companyGraph("HUB", many, links, width, true), key = (b) => [b.t, b.kind, b.x, b.y, b.w, b.h].join("|");
+    const kept = G.boxes.filter((b) => !b.guess).map(key);
+    assert.deepStrictEqual(only.boxes.map(key), kept);
+    assert.strictEqual(only.height, G.height);
+    assert.ok(only.lines.every((l) => !l.guess) && only.lines.length <= G.lines.length);
+    assert.strictEqual(only.labels[0].text, "Suppliers (" + only.boxes.filter((b) => b.kind === "supplier").length + ")");
   }
 }
 // Suppliers sit above the company, customers below it.
