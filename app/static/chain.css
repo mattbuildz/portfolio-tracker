@@ -14,7 +14,10 @@
 .ch-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--body); cursor: pointer; }
 .ch-filter { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); width: 190px; }
 .ch-filter.unused { visibility: hidden; }
-@media (max-width: 900px) { .ch-controls { flex-basis: 100%; } .ch-filter { order: 1; } .ch-filter.unused { display: none; } }
+.ch-find { position: relative; }
+.ch-find .search-list { right: auto; width: 320px; max-width: calc(100vw - 60px); max-height: min(420px, 60vh); overflow-y: auto; }
+.ch-find-none { margin: 0; padding: 8px 10px; font-size: 13px; }
+@media (max-width: 900px) { .ch-controls { flex-basis: 100%; } .ch-filter, .ch-find { order: 1; } .ch-filter.unused { display: none; } }
 .ch-msg { margin: 0; padding: 18px 20px; color: var(--body); }
 .ch-problems { margin: 0 20px 14px; padding: 8px 12px; font-size: 12px; background: var(--amber-wash, #FFF4DE); color: var(--amber-ink, #8A5A00); border-radius: var(--radius-sm); }
 

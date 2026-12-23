@@ -169,6 +169,21 @@
     return all.find((t) => entities[t].in_app) || all[0] || "";
   }
 
+  /* Companies on the map for what was typed, by ticker or name: the closest match
+     first, yours ahead of the rest. With nothing typed, all of them, yours first. */
+  function findCompanies(entities, query) {
+    const q = (query || "").trim().toLowerCase();
+    const score = (t) => {
+      const tk = t.toLowerCase(), names = [entities[t].name, entities[t].short].map((n) => (n || "").toLowerCase());
+      if (!q || tk === q) return 0;
+      if (tk.startsWith(q) || names.some((n) => n.startsWith(q))) return 1;
+      return names.some((n) => n.includes(q)) ? 2 : 9;
+    };
+    const mine = (t) => (entities[t].in_app ? 0 : 1), name = (t) => entities[t].name || t;
+    return Object.keys(entities).map((t) => [score(t), t]).filter((x) => x[0] < 9)
+      .sort((a, b) => a[0] - b[0] || mine(a[1]) - mine(b[1]) || name(a[1]).localeCompare(name(b[1]))).map((x) => x[1]);
+  }
+
   /* What one company has to do with the rest, in the order a reader wants it. */
   function groupFor(ticker, relations) {
     const g = { suppliers: [], customers: [], competitors: [], partners: [], stakes: [], holders: [] };
@@ -203,7 +218,7 @@
     return c;
   }
 
-  const api_ = { layerRows, companyGraph, rolesFor, defaultCompany, shortName, fit, groupFor, scenarioQuestion, counts, KIND_TEXT };
+  const api_ = { layerRows, companyGraph, rolesFor, defaultCompany, findCompanies, shortName, fit, groupFor, scenarioQuestion, counts, KIND_TEXT };
   if (typeof module !== "undefined" && module.exports) module.exports = api_;
   if (typeof document === "undefined" || !document.getElementById("panel-chain")) return;
 
@@ -320,7 +335,7 @@
   }
 
   const VIEW_HINT = {
-    company: "Click any company to put it in the middle.",
+    company: "Search for a company or click one to put it in the middle.",
     whole: "Click a company to see who it works with; switch to Company for its graph.",
     table: "Every relation, with its source.",
   };
@@ -344,10 +359,15 @@
     const c = counts(d.relations);
     const problems = d.problems && d.problems.length
       ? '<div class="ch-problems"><b>' + d.problems.length + " line" + (d.problems.length === 1 ? "" : "s") + " in the file were skipped:</b> " + esc(d.problems.slice(0, 3).join("; ")) + (d.problems.length > 3 ? "\u2026" : "") + "</div>" : "";
-    /* The controls are the same size in every view (the filter keeps its room when it is
-       not in use) and the hint sits below them, so nothing moves them. */
+    /* The controls are the same size in every view (the text box finds a company in one
+       view, filters in another and keeps its room in the third) and the hint sits below
+       them, so nothing moves them. */
+    const box = S.view === "company"
+      ? '<div class="ch-find"><input type="search" id="ch-find" class="ch-filter" placeholder="Find a company" aria-label="Find a company by name or ticker" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ch-find-list">' +
+        '<div class="search-list" id="ch-find-list" role="listbox" hidden></div></div>'
+      : '<input type="search" id="ch-filter" class="ch-filter' + (S.view === "table" ? "" : " unused") + '" placeholder="Filter relations" aria-label="Filter relations" value="' + esc(S.filter) + '">';
     const head = '<section class="card ch-card"><div class="ch-top"><h2 class="ch-title">Supply chain</h2>' +
-      '<div class="ch-controls"><input type="search" id="ch-filter" class="ch-filter' + (S.view === "table" ? "" : " unused") + '" placeholder="Filter relations" aria-label="Filter relations" value="' + esc(S.filter) + '">' +
+      '<div class="ch-controls">' + box +
       '<div class="ch-seg" role="group" aria-label="View">' +
       [["whole", "Whole chain"], ["company", "Company"], ["table", "Relations"]].map(([k, l]) => '<button type="button" data-view="' + k + '" aria-pressed="' + (S.view === k) + '">' + l + "</button>").join("") + "</div>" +
       '<label class="ch-check"><input type="checkbox" id="ch-conf"' + (S.confirmedOnly ? " checked" : "") + "> Confirmed only</label></div></div>" +
@@ -364,7 +384,9 @@
     wire();
   }
 
-  function pick(t) { S.selected = t; draw(); const side = $("ch-side"); if (side && window.innerWidth < 1100) side.scrollIntoView({ block: "nearest" }); }
+  /* In a narrow window the details sit below the graph, and a click goes down to them;
+     a search stays on the graph it was made for. */
+  function pick(t, stay) { S.selected = t; draw(); const side = $("ch-side"); if (side && !stay && window.innerWidth < 1100) side.scrollIntoView({ block: "nearest" }); }
 
   function wireNodes() {
     panel.querySelectorAll(".ch-node[role]").forEach((n) => {
@@ -373,7 +395,52 @@
     });
   }
 
+  /* The company search: a list under the box, by mouse or by arrows and Enter. */
+  function wireFind() {
+    const input = $("ch-find"), list = $("ch-find-list");
+    if (!input) return;
+    let found = [], active = -1;
+    const mark = () => {
+      [...list.querySelectorAll(".search-item")].forEach((b, i) => {
+        b.classList.toggle("on", i === active);
+        b.setAttribute("aria-selected", String(i === active));
+        if (i === active) b.scrollIntoView({ block: "nearest" });
+      });
+      if (active >= 0) input.setAttribute("aria-activedescendant", "ch-find-" + active); else input.removeAttribute("aria-activedescendant");
+    };
+    const open = (on) => { list.hidden = !on; input.setAttribute("aria-expanded", String(on)); };
+    const update = () => {
+      const ents = S.data.entities;
+      found = findCompanies(ents, input.value);
+      active = input.value.trim() && found.length ? 0 : -1;
+      list.innerHTML = found.map((t, i) => '<button type="button" tabindex="-1" role="option" class="search-item" id="ch-find-' + i + '" data-find="' + esc(t) + '"><span class="tkr">' + esc(t) +
+        '</span><span class="sn">' + esc(nameOf(t)) + '</span><span class="sc">' + (ents[t].in_app ? "in your app" : "") + "</span></button>").join("") ||
+        '<p class="ch-faint ch-find-none">Not on the map.</p>';
+      open(true);
+      list.scrollTop = 0;
+      mark();
+    };
+    input.addEventListener("focus", update);
+    input.addEventListener("click", () => { if (list.hidden) update(); });
+    input.addEventListener("input", update);
+    input.addEventListener("blur", () => open(false));
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (list.hidden) update();
+        if (!found.length) return;
+        const down = e.key === "ArrowDown";
+        active = active < 0 ? (down ? 0 : found.length - 1) : (active + (down ? 1 : -1) + found.length) % found.length;
+        mark();
+      } else if (e.key === "Enter" && !list.hidden && found[active]) { e.preventDefault(); pick(found[active], true); }
+      else if (e.key === "Escape") { input.value = ""; open(false); }
+    });
+    list.addEventListener("mousedown", (e) => e.preventDefault());   // keep the caret, so the click still finds the list open
+    list.addEventListener("click", (e) => { const b = e.target.closest("[data-find]"); if (b) pick(b.dataset.find, true); });
+  }
+
   function wire() {
+    wireFind();
     panel.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
       S.view = b.dataset.view;
       if (S.view === "company" && !S.selected) S.selected = defaultCompany(S.data.entities, S.data.relations);

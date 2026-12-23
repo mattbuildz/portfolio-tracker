@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("assert");
 const path = require("path");
-const { layerRows, companyGraph, rolesFor, defaultCompany, shortName, fit, groupFor, scenarioQuestion, counts } = require(path.join(__dirname, "..", "app", "static", "chain.js"));
+const { layerRows, companyGraph, rolesFor, defaultCompany, findCompanies, shortName, fit, groupFor, scenarioQuestion, counts } = require(path.join(__dirname, "..", "app", "static", "chain.js"));
 
 const layers = [{ id: "foundry", name: "Foundry" }, { id: "chips", name: "Chips" }, { id: "cloud", name: "Cloud" }];
 const ents = {
@@ -41,6 +41,16 @@ assert.deepStrictEqual([roles.BOLT, roles.ZED.role, roles.RIVAL.role], [{ role: 
 assert.strictEqual(defaultCompany(ents, rel), "ACME");
 assert.strictEqual(defaultCompany({ BOLT: {}, ZED: {} }, [{ from: "BOLT", to: "ZED" }]), "BOLT");
 assert.strictEqual(defaultCompany({}, []), "");
+
+// The search: ticker or name, the closest first, yours ahead; nothing typed lists all of them.
+assert.deepStrictEqual(findCompanies(ents, ""), ["ACME", "BOLT", "LOST", "RIVAL", "ZED"]);
+const firms = { MU: { name: "Micron Technology", in_app: true }, MSFT: { name: "Microsoft", in_app: true }, MCHP: { name: "Microchip" }, TSM: { name: "Taiwan Semiconductor", short: "TSMC" } };
+assert.deepStrictEqual(findCompanies(firms, " MICRO "), ["MU", "MSFT", "MCHP"]);
+assert.deepStrictEqual(findCompanies(firms, "micros"), ["MSFT"]);
+assert.deepStrictEqual(findCompanies(firms, "mu"), ["MU"]);
+assert.deepStrictEqual(findCompanies(firms, "tsmc"), ["TSM"]);
+assert.deepStrictEqual(findCompanies(firms, "semi"), ["TSM"]);
+assert.deepStrictEqual(findCompanies(firms, "xyz"), []);
 
 /* The graph of one company. Whatever the width and however many neighbours: no box on
    another box, no line through a box, no label on a box, nothing past the edges. */
