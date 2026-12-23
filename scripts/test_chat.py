@@ -122,6 +122,13 @@ assert "--resume" not in chat.build_command("/bin/claude", "SYS") and "--add-dir
 assert "hi" not in cmd                                       # the message goes in on stdin
 assert "--model" not in cmd                                  # no picker choice: Claude Code's own default
 assert chat.build_command("/bin/claude", "SYS", None, None, "sonnet")[-2:] == ["--model", "sonnet"]
+assert "--effort" not in cmd
+assert chat.build_command("/bin/claude", "SYS", effort="high")[-2:] == ["--effort", "high"]
+try:
+    chat.start("hi", None, {}, effort="ultra --x")
+    raise AssertionError("an unknown effort was accepted")
+except ValueError:
+    pass
 for bad_model in ("gpt-4", "opus --dangerously-skip-permissions", "../x"):
     try:
         chat.start("hi", None, {}, bad_model)
@@ -290,6 +297,20 @@ assert code == 200 and lines[-1]["type"] == "done" and "".join(e.get("text", "")
 assert len(calls()) == 1 and "ANTHROPIC_API_KEY" not in calls()[0]["env"]
 code, body = call("POST", "/api/chat/cancel", {})
 assert code == 200 and json.loads(body) == {"cancelled": False}
+
+# ---- PDFs and pictures: one JSON message on stdin; anything else is refused before a process starts ----
+LOG.unlink(missing_ok=True)
+for bad in [{"media_type": "text/html", "data": "QQ=="}, {"media_type": "image/png", "data": "not base64!"}, "x"]:
+    assert call("POST", "/api/chat", {"message": "hi", "attachments": [bad]})[0] == 400
+assert not calls()
+code, body = call("POST", "/api/chat", {"message": "hi", "attachments": [
+    {"name": "r.pdf", "media_type": "application/pdf", "data": "JVBERg=="},
+    {"name": "c.png", "media_type": "image/png", "data": "iVBORw=="}]})
+assert code == 200
+argv, sent = calls()[0]["argv"], json.loads(calls()[0]["stdin"])
+assert argv[argv.index("--input-format") + 1] == "stream-json"
+assert [b["type"] for b in sent["message"]["content"]] == ["text", "text", "document", "text", "image"]
+assert sent["message"]["content"][0]["text"] == "hi" and "r.pdf" in sent["message"]["content"][1]["text"]
 
 httpd.shutdown()
 shutil.rmtree(tmp, ignore_errors=True)

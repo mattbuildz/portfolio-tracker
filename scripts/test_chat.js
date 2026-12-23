@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("assert");
 const path = require("path");
-const { renderMarkdown, inline, splitLines, toolLabel, fmtTokens, resetText, meterTone, chatTitle, upsertChat, whenText } = require(path.join(__dirname, "..", "app", "static", "chat.js"));
+const { renderMarkdown, inline, splitLines, toolLabel, fmtTokens, resetText, meterTone, chatTitle, upsertChat, whenText, withFiles, fileProblem, mediaType, binaryProblem } = require(path.join(__dirname, "..", "app", "static", "chat.js"));
 
 // Nothing the model writes becomes markup.
 assert.strictEqual(renderMarkdown("<script>alert(1)</script>"), "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>");
@@ -65,5 +65,21 @@ const noon = new Date(2026, 11, 20, 12, 0).getTime();
 assert.ok(whenText(new Date(2026, 11, 20, 9, 5).getTime(), noon).startsWith("Today "));
 assert.ok(whenText(new Date(2026, 11, 19, 9, 5).getTime(), noon).startsWith("Yesterday "));
 assert.ok(!/Today|Yesterday/.test(whenText(new Date(2026, 10, 2).getTime(), noon)));
+
+// attached files: inside the message, between marks; binary and oversized ones are refused
+const msg = withFiles("What is this?", [{ name: 'a"<b>.md', text: "# Title" }]);
+assert.strictEqual(msg, 'What is this?\n\n<attached-file name="a__b_.md">\n# Title\n</attached-file>');
+assert.strictEqual(withFiles("Hi", []), "Hi");
+assert.strictEqual(fileProblem("a.md", "text", []), "");
+assert.ok(fileProblem("x.zip", "PK\u0000", []).includes("cannot be attached"));
+// PDFs and pictures are recognised, size-capped, and stay out of the message text
+assert.strictEqual(mediaType("Report.PDF", ""), "application/pdf");
+assert.strictEqual(mediaType("chart.png", "image/png"), "image/png");
+assert.strictEqual(mediaType("photo.heic", "image/heic"), "");
+assert.strictEqual(binaryProblem("a.png", "image/png", 1000, []), "");
+assert.ok(binaryProblem("a.png", "image/png", 4e6, []).includes("3.7 MB"));
+assert.ok(binaryProblem("a.pdf", "application/pdf", 15e6, [{ name: "b", size: 8e6 }]).includes("20 MB"));
+assert.strictEqual(withFiles("Hi", [{ name: "a.pdf", media: "application/pdf", data: "QQ==", size: 1 }]), "Hi");
+assert.ok(fileProblem("b.md", "x".repeat(300000), [{ name: "a", text: "x".repeat(300000) }]).includes("too big"));
 
 console.log("test_chat.js: ok");
