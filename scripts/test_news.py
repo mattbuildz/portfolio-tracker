@@ -207,6 +207,8 @@ assert r["ok"] is False and "403" in r["error"]
 # ---- refresh: one source failing does not hide the others, and the store is read back ----
 fake.routes.clear()
 fake.add("finnhub.io/api/v1/company-news", body=FINNHUB, headers={"content-type": "application/json"})
+assert "google" not in news.REFRESH_SOURCES                # off by default, still supported
+news.REFRESH_SOURCES = news.SOURCES
 fake.add("news.google.com/rss/search", error="request to news.google.com failed: boom")
 fake.add("sec.gov/files/company_tickers.json", body=SEC_TICKERS)
 fake.add("data.sec.gov/submissions/", body=SEC_SUBS)
@@ -219,6 +221,24 @@ assert (data / "news" / "items.json").is_file() and not (real_local / "news").ex
 news.fetch_sec = lambda tickers, sleep=None: (_ for _ in ()).throw(RuntimeError("source crashed"))
 out = news.refresh({"AVGO": "Broadcom Inc."})
 assert out["sources"]["sec"]["ok"] is False and "RuntimeError" in out["sources"]["sec"]["error"] and out["sources"]["finnhub"]["ok"]
+
+# a decision for an item the store has forgotten goes too; one for a kept item stays
+_kept_id = next(iter(news.load_store()["items"]))
+news.save_decisions({_kept_id: {"decision": "KEEP"}, "gone-0000": {"decision": "REJECT"}})
+news.refresh({"AVGO": "Broadcom Inc."})
+assert set(news.load_decisions()) == {_kept_id}
+news.save_decisions({})                                   # later checks start with nothing sorted
+
+# a second refresh while one runs is refused, and the lock is released afterwards
+assert news._REFRESH_LOCK.acquire(blocking=False)
+try:
+    news.refresh({"AVGO": "Broadcom Inc."})
+    raise AssertionError("a refresh ran while another one held the lock")
+except news.ClassifyError as exc:
+    assert exc.code == "busy"
+finally:
+    news._REFRESH_LOCK.release()
+news.refresh({"AVGO": "Broadcom Inc."})
 
 # ---- the model's answer ----------------------------------------------------------------
 items = news.pending_items(news.load_store(), {}, None)
@@ -531,4 +551,21 @@ assert call("GET", "/api/news?limit=2")[0] == 200
 
 httpd.shutdown()
 shutil.rmtree(tmp, ignore_errors=True)
+# ---- a text the link would not give is searched for ------------------------------------------
+assert news.same_story("Broadcom raises AI revenue forecast", "Broadcom lifts forecast", "AI revenue at Broadcom")
+assert not news.same_story("Broadcom raises AI revenue forecast", "Weather in Paris", "rain all week")
+cmd = news.stage_command("find")("/bin/claude")
+assert cmd[cmd.index("--tools") + 1] == "WebSearch" and cmd[cmd.index("--allowedTools") + 1] == "WebSearch"
+cmd = news.stage_command("analyze")("/bin/claude")
+assert cmd[cmd.index("--tools") + 1] == "" and "--allowedTools" not in cmd
+asked = []
+got = news.find_missing([("AVGO", "a" * 16)] * 20, lambda item, ticker: asked.append(item) or {"text": "x"})
+assert len(asked) == news.FIND_LIMIT and got == {"a" * 16: {"text": "x"}}
+assert news.find_missing([("AVGO", "b" * 16)], lambda *a: 1 / 0) == {}
+sel = {"by_ticker": {"AVGO": [({"id": "e1", "items": ["x"], "business": "high", "thesis": "low"}, ["x"])]}}
+sig = news.event_sig(sel["by_ticker"]["AVGO"][0][0])
+assert news.analyze_queue(sel, {"AVGO": {"basis": "headline_only", "event_sigs": [sig]}}) == ["AVGO"]
+assert news.analyze_queue(sel, {"AVGO": {"basis": "headline_only", "event_sigs": [sig], "searched": True}}) == []
+assert news.analyze_queue(sel, {"AVGO": {"basis": "full_text", "event_sigs": [sig]}}) == []
+
 print("test_news.py: ok")

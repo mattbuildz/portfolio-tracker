@@ -345,7 +345,9 @@ def news_scope() -> dict:
     for c in vault.companies():
         if c["ticker"] not in hidden:
             companies.setdefault(c["ticker"], c.get("name") or c["ticker"])
-    return {"companies": companies}
+    held = [h["ticker"] for h in store.holdings(store.active_portfolio(state))
+            if h["ticker"] in companies and h["shares"] > positions.DUST]
+    return {"companies": companies, "held": held}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -458,7 +460,7 @@ class Handler(BaseHTTPRequestHandler):
                                             set(store.bond_specs(state))))
         query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
         ticker = str(query.get("ticker", "")).strip().upper()
-        if route in ("/api/news", "/api/news/article"):
+        if route in ("/api/news", "/api/news/article", "/api/news/events", "/api/news/reports", "/api/news/report"):
             return news.handle_get(self, route, query, news_scope)
         if route == "/api/company":
             return self._json({"ticker": ticker,

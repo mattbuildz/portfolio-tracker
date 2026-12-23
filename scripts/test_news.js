@@ -38,10 +38,10 @@ const states = n.newsSourceStates({
   google: { ok: false, count: 0, failed: ["AVGO"], error: "Google News answered 503", at },
   sec: { ok: true, count: 4, failed: ["AMD"], error: "SEC answered 500", at },
 }, true);
-assert.deepStrictEqual(states.map((s) => [s.name, s.state]), [["finnhub", "ok"], ["google", "failed"], ["sec", "partial"]]);
-assert.strictEqual(states[1].text, "Google News answered 503");
-assert.ok(states[2].text.includes("AMD"));
-assert.deepStrictEqual(n.newsSourceStates({}, true).map((s) => s.state), ["never", "never", "never"]);
+assert.deepStrictEqual(states.map((s) => [s.name, s.state]), [["finnhub", "ok"], ["sec", "partial"]]);
+assert.strictEqual(states[1].text, "4 items; none for AMD (SEC answered 500)");
+assert.ok(states[1].text.includes("AMD"));
+assert.deepStrictEqual(n.newsSourceStates({}, true).map((s) => s.state), ["never", "never"]);
 assert.strictEqual(n.newsSourceStates({}, false)[0].state, "off");
 assert.ok(n.newsSourceStates({}, false)[0].text.includes("FINNHUB_API_KEY"));
 
@@ -57,3 +57,128 @@ assert.deepStrictEqual(n.newsParagraphs("One.\n\nTwo.\n\n\n  \n\nThree."), ["One
 assert.deepStrictEqual(n.newsParagraphs(""), []);
 
 console.log("test_news.js: ok");
+
+// ---- the weekly routine: weigh, analyze, report ----
+// Two scores per event; no profile means no thesis score, shown as "none".
+assert.deepStrictEqual(n.newsLevelBadges({ business: "high", thesis: "medium" }).map((b) => b.text), ["Business: high", "Thesis: medium"]);
+assert.deepStrictEqual(n.newsLevelBadges({ business: "medium", thesis: null }).map((b) => [b.text, b.level]), [["Business: medium", "medium"], ["Thesis: none", ""]]);
+assert.deepStrictEqual(n.newsLevelBadges({ business: "weird" }).map((b) => b.level), ["", ""]);
+assert.deepStrictEqual(n.newsLevelBadges(null).map((b) => b.text), ["Business: none", "Thesis: none"]);
+
+// A company's verdict and effect become a label and a tone; an unknown value reads as unclear.
+assert.deepStrictEqual(n.newsVerdict("weaker"), { label: "Thesis weaker", tone: "neg" });
+assert.deepStrictEqual(n.newsVerdict("thesis_stronger"), { label: "Thesis stronger", tone: "pos" });
+assert.deepStrictEqual(n.newsVerdict("whatever"), { label: "Unclear", tone: "unk" });
+assert.deepStrictEqual(n.newsEffect("positive"), { label: "Positive", tone: "pos" });
+assert.deepStrictEqual(n.newsEffect(undefined), { label: "Unclear", tone: "unk" });
+assert.deepStrictEqual(["full_text", "mixed", "headline_only", undefined].map(n.newsBasisLabel), ["Full text", "Part full text", "Headlines only", "Headlines only"]);
+
+// The counter next to the Analyze step: how many go on, how many are high, and whether the article limit filled.
+assert.strictEqual(n.newsPassLine({ high: 5, medium: 7, articles: 31, limit: 40, filled: false }), "12 events go on (5 high) · 31 of 40 articles · limit not filled");
+assert.strictEqual(n.newsPassLine({ high: 1, medium: 0, articles: 1, limit: 40, filled: false }), "1 event goes on (1 high) · 1 of 40 articles · limit not filled");
+assert.ok(n.newsPassLine({ high: 30, medium: 30, articles: 40, limit: 40, filled: true }).endsWith("limit filled: the bar may be too low"));
+assert.strictEqual(n.newsPassLine(null), "");
+
+// What Analyze will cost, said before it starts.
+const est = n.newsAnalyzeEstimate({ companies: 8, articles: 31 });
+assert.strictEqual(est.calls, 8);
+assert.ok(est.text.startsWith("8 companies, up to 31 articles to download, about 8 Sonnet calls.") && est.text.includes("more of your subscription limit than sorting"));
+assert.ok(n.newsAnalyzeEstimate({ companies: 1, articles: 2 }).text.startsWith("1 company, up to 2 articles to download, about 1 Sonnet call."));
+assert.strictEqual(n.newsAnalyzeEstimate(null).calls, 0);
+
+// The soft reminder: only when the server says so.
+assert.strictEqual(n.newsReminder({ remind: false, days_since: 9, new_items: 3 }), "");
+assert.strictEqual(n.newsReminder(null), "");
+assert.strictEqual(n.newsReminder({ remind: true, days_since: 9, new_items: 32 }), "Last report 9 days ago · 32 new headlines since");
+assert.strictEqual(n.newsReminder({ remind: true, days_since: 1, new_items: 1 }), "Last report 1 day ago · 1 new headline since");
+assert.strictEqual(n.newsReminder({ remind: true, days_since: null, new_items: 5 }), "No report yet · 5 new headlines");
+
+// Citations in a report become links to the numbered sources; unsafe or missing ones stay plain numbers.
+const refs = { 1: { url: "https://example.com/a" }, 2: { url: "javascript:alert(1)" }, 3: { url: "https://example.com/b(c) d" }, 4: { url: "" } };
+assert.strictEqual(n.newsLinkRefs("Fact [1] and [2].", refs), "Fact [↗1](https://example.com/a) and (2).");
+assert.strictEqual(n.newsLinkRefs("Two [1][3] here, list [1, 4], unknown [9].", refs),
+  "Two [↗1](https://example.com/a) [↗3](https://example.com/b(c%29%20d) here, list [↗1](https://example.com/a) (4), unknown (9).");
+assert.strictEqual(n.newsLinkRefs("## Heading, no refs, [a link](https://x.com)", refs), "## Heading, no refs, [a link](https://x.com)");
+assert.strictEqual(n.newsLinkRefs(null, refs), "");
+assert.strictEqual(n.newsLinkRefs("[1]", null), "(1)");
+
+// ---- review fixes: gates, the loop, the report's links ----
+const { renderMarkdown } = require(path.join(__dirname, "..", "app", "static", "chat.js"));
+const P = (sort, weigh) => ({ sort, weigh });
+
+// Weigh waits for this week's unsorted headlines only; older ones (todo) never hold it back.
+assert.strictEqual(n.newsGates(P({ todo: 300, week_todo: 0 }, { todo: 5 })).weighOpen, true);
+assert.strictEqual(n.newsGates(P({ todo: 300, week_todo: 4 }, { todo: 5 })).weighOpen, false);
+// A Sort that stopped with this week's headlines left opens Weigh anyway, and says so.
+const stalledSort = n.newsGates(P({ todo: 4, week_todo: 4 }, { todo: 5 }), { sortStalled: true });
+assert.ok(stalledSort.weighOpen && stalledSort.weighAnyway);
+assert.ok(!n.newsGates(P({ todo: 0, week_todo: 0 }, { todo: 5 }), { sortStalled: true }).weighAnyway);
+// An old server answer without week_todo falls back to todo.
+assert.strictEqual(n.newsGates(P({ todo: 2 }, { todo: 0 })).sortReady, false);
+// Analyze waits for Weigh; a Weigh that stopped with headlines left opens it anyway.
+assert.strictEqual(n.newsGates(P({ todo: 0, week_todo: 0 }, { todo: 3 })).analyzeOpen, false);
+const stalledWeigh = n.newsGates(P({ todo: 0, week_todo: 0 }, { todo: 3 }), { weighStalled: true });
+assert.ok(stalledWeigh.analyzeOpen && stalledWeigh.analyzeAnyway);
+assert.ok(n.newsGates(P({ todo: 0, week_todo: 0 }, { todo: 0 })).analyzeOpen && !n.newsGates(P({ todo: 0, week_todo: 0 }, { todo: 0 })).analyzeAnyway);
+
+(async () => {
+  const run = (answers, opts, seen) => n.newsRunRounds(async (exclude) => {
+    seen.push(exclude);
+    const a = answers.shift();
+    if (a instanceof Error) throw a;
+    return a;
+  }, Object.assign({ field: "done", rounds: 10 }, opts));
+
+  // Companies that fail are sent back as `exclude` and not asked again; the loop ends when only they are left.
+  let seen = [];
+  let r = await run([{ done: 1, pending: 3, runnable: 2, failed: ["BAD"] }, { done: 2, pending: 1, runnable: 0, failed: [] }], {}, seen);
+  assert.deepStrictEqual(seen, [[], ["BAD"]]);
+  assert.strictEqual(r.total, 3); assert.deepStrictEqual(r.failed, ["BAD"]); assert.strictEqual(r.left, 1); assert.ok(r.stalled);
+  // A request that does nothing and fails nobody new ends the loop (no endless asking); one that fails somebody new does not.
+  seen = [];
+  r = await run([{ done: 0, pending: 4, runnable: 4, failed: [] }, { done: 5, pending: 0, runnable: 0 }], {}, seen);
+  assert.strictEqual(seen.length, 1); assert.strictEqual(r.total, 0); assert.ok(r.stalled);
+  seen = [];
+  r = await run([{ done: 0, pending: 4, runnable: 3, failed: ["A"] }, { done: 0, pending: 4, runnable: 2, failed: ["B"] }, { done: 3, pending: 0, runnable: 0 }], {}, seen);
+  assert.deepStrictEqual(seen, [[], ["A"], ["A", "B"]]); assert.strictEqual(r.total, 3); assert.ok(!r.stalled);
+  // Companies already excluded when it starts stay excluded; profile errors are collected.
+  seen = [];
+  r = await run([{ done: 1, pending: 0, runnable: 0, profile_errors: ["X"] }], { exclude: ["Z"] }, seen);
+  assert.deepStrictEqual(seen, [["Z"]]); assert.deepStrictEqual(r.noProfile, ["X"]);
+  // An error answer keeps what was done and stops; a thrown request does the same.
+  seen = [];
+  r = await run([{ done: 2, pending: 5, runnable: 5 }, { done: 0, pending: 5, error: "not signed in" }], {}, seen);
+  assert.strictEqual(r.total, 2); assert.strictEqual(r.failure, "not signed in"); assert.strictEqual(seen.length, 2);
+  r = await run([{ done: 2, pending: 5, runnable: 5 }, new Error("network down")], {}, []);
+  assert.strictEqual(r.total, 2); assert.strictEqual(r.failure, "network down");
+  // Stop ends it before the next request and is not "stalled"; the round cap ends it too.
+  let stop = false;
+  r = await run([{ done: 1, pending: 9, runnable: 9 }, { done: 1, pending: 8, runnable: 8 }], { stopped: () => stop, after: () => { stop = true; } }, []);
+  assert.strictEqual(r.total, 1); assert.ok(r.stoppedByUser && !r.stalled);
+  seen = [];
+  r = await run(Array.from({ length: 5 }, () => ({ done: 1, pending: 9, runnable: 9 })), { rounds: 3 }, seen);
+  assert.strictEqual(seen.length, 3); assert.strictEqual(r.total, 3);
+  // The answers of a company that did not come back do not turn the filled flag off by accident.
+  r = await run([{ done: 1, pending: 0, runnable: 0, selection: { filled: true } }], {}, []);
+  assert.ok(r.filled);
+
+  // A report is Markdown from a model: its links and HTML never become script.
+  const hostile = "Fact [1] and [2] <img src=x onerror=alert(1)> <script>alert(1)</script> [x](javascript:alert(1))";
+  const html = renderMarkdown(n.newsLinkRefs(hostile, { 1: { url: "https://example.com/a" }, 2: { url: "javascript:alert(1)" } }));
+  assert.ok(!/<script|<img|href="javascript|onerror=[^&]/i.test(html.replace(/&lt;[^&]*?&gt;/g, "")), html);
+  assert.ok(html.includes('href="https://example.com/a"') && !html.includes('href="javascript'));
+  assert.ok(html.includes("&lt;script&gt;"));
+
+  // Run all: the steps in order; a "bad" note or Stop ends it before the next one.
+  const ran = [], step = (name, kind) => async () => { ran.push(name); return { kind: kind || "ok", text: name + "." }; };
+  let done = await n.newsRunAll([step("a"), step("b")], () => false);
+  assert.deepStrictEqual(ran, ["a", "b"]); assert.deepStrictEqual(done, { kind: "ok", text: "a. b." });
+  ran.length = 0;
+  done = await n.newsRunAll([step("a", "bad"), step("b")], () => false);
+  assert.deepStrictEqual(ran, ["a"]); assert.strictEqual(done.kind, "bad");
+  ran.length = 0;
+  done = await n.newsRunAll([step("a"), step("b")], () => true);
+  assert.deepStrictEqual(ran, ["a"]); assert.ok(done.text.includes("Stopped"));
+
+  console.log("test_news.js (review fixes): ok");
+})().catch((err) => { console.error(err); process.exit(1); });
