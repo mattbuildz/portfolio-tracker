@@ -75,7 +75,8 @@ def _macos_points_here(app: Path) -> bool:
     if not launcher.is_file():
         return False
     try:
-        return _points_here(launcher.read_text("utf-8"))
+        text = launcher.read_text("utf-8")
+        return _points_here(text) and " -ic " in text      # an older launcher lacks the shell environment
     except OSError:
         return False
 

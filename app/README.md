@@ -278,8 +278,9 @@ company you picked stays picked:
 
 - **Company**: one company in the middle, its suppliers above, its customers
   below and whom those sell to next, with rivals, partners and stakes at the
-  sides. Click any other company to put it in the middle. It opens on the one of
-  yours with the most relations.
+  sides. Click any other company to put it in the middle, or find one by name or
+  ticker in the search box, which lists every company on the map, yours first. It
+  opens on the one of yours with the most relations.
 - **Whole chain**: every company on the map in rows, upstream to downstream. Click
   one to colour its suppliers, customers, competitors and partners.
 - **Relations**: every relation in a table.
@@ -414,7 +415,10 @@ Skip with `PORTFOLIO_NO_APP_INSTALL=1`. Hand-build the same thing:
     scripts\make-desktop-shortcut.bat                     # Windows → Start Menu + Desktop
 
 On macOS the script burns in the absolute `python3` path and ad-hoc-signs the
-bundle so Finder permission prompts work. On Windows it burns in `py -3` /
+bundle so Finder permission prompts work. It also starts the server through your own shell (`$SHELL -ic`), because Finder
+launches apps without your shell's environment and a key exported in `~/.zshrc`
+(`FINNHUB_API_KEY`) would otherwise be missing. An older launcher without this is
+rebuilt on the next start. On Windows it burns in `py -3` /
 `python`. Logs: `~/Library/Logs/portfolio-app.log` (macOS),
 `%LOCALAPPDATA%\Portfolio\portfolio-app.log` (Windows).
 
@@ -433,3 +437,10 @@ Change the window, or switch it off, with an environment variable:
 To stop it now rather than in half an hour (macOS / Linux):
 
     pkill -f app/server.py
+
+## Texts the links do not give
+
+Google News links cannot be opened, and some publishers block downloads. For an event none of whose links opened,
+"Analyze with Claude" asks Claude (web search only, at most 12 per request, important events first) for the address of
+the story, downloads it with the same checks as any article, and judges the full text. `PORTFOLIO_NEWS_FIND_MODEL`
+chooses the model (default sonnet).
