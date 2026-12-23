@@ -24,6 +24,23 @@ assert.ok(p.price.startsWith("M0.00") && p.mine.startsWith("M2.00") && (p.up.mat
 p = V.priceAgainst([null, 11, null, 13], [10, 10, 10, 10], i => i, v => v);
 assert.ok(p.up === "" && (p.price.match(/M/g) || []).length === 2);
 
+/* Trades sit between two closes at their own price, and the average steps there. */
+let t = V.threadTrades([90, 80], [100, 100], [{ i: 0, price: 100 }]);
+assert.deepStrictEqual(t.points, [{ x: -.5, c: 100, a: 100 }, { x: 0, c: 90, a: 100 }, { x: 1, c: 80, a: 100 }]);
+t = V.threadTrades([30, 28, 29], [40, 35, 35], [{ i: 1, price: 30 }]);      // a cheaper buy lowers the average at once
+assert.deepStrictEqual(t.points.slice(1, 4), [{ x: .5, c: 30, a: 40 }, { x: .5, c: 30, a: 35 }, { x: 1, c: 28, a: 35 }]);
+t = V.threadTrades([10, 11], [9, null], [{ i: 1, price: 12 }]);                     // sold out: the average ends at the sale
+assert.deepStrictEqual(t.points.slice(1), [{ x: .5, c: 12, a: 9 }, { x: .5, c: 12, a: null }, { x: 1, c: 11, a: null }]);
+t = V.threadTrades([10], [11], [{ i: 0, price: 10 }, { i: 0, price: 12 }]);
+near(t.at[0], -2 / 3); near(t.at[1], -1 / 3);
+
+/* A small chart starts at the purchase itself, on the average line. */
+const pic = V.priceSvg({ close: [110, 90, 80], avg: [null, 100, 100], shares: [0, 1, 1], marks: [{ i: 1, kind: "buy", price: 100 }] });
+assert.strictEqual(pic.start, .5);
+near(V.dayAt(pic.marks[0].x, pic.start, 3), 0);
+assert.ok(pic.html.includes(`class="pva-price" d="M0.00 ${pic.y(100).toFixed(2)}L`));
+assert.strictEqual(V.dayFrom(0, pic.start, 3), 1);
+
 /* Drift tones share one threshold; the middle of the colour scale is neutral. */
 assert.deepStrictEqual([-1.1, -1, 0, 1, 1.1, null].map(V.driftTone), ["under", "ok", "ok", "ok", "over", "none"]);
 assert.strictEqual(V.diverging("#808080", "#FF0000", "#00FF00", 0), "#808080");

@@ -102,7 +102,7 @@ function drawMapSide(rows) {
 }
 
 /* ---------- cards ---------- */
-let cardPlots = [];              // [{el, h, from, y, r}] of the cards on screen
+let cardPlots = [];              // [{el, h, from, start, y, r}] of the cards on screen
 let cardsKey = "";
 
 function drawCards() {
@@ -125,14 +125,14 @@ function drawCards() {
       el.className = "pcard";
       el.style.setProperty("--i", i);
       el.innerHTML = '<button type="button" class="pcard-head"><span class="pc-t"></span><span class="pc-p num"></span><span class="pc-n"></span><span class="pc-v num"></span></button>' +
-        '<div class="pcard-plot">' + pic.html + h.marks.filter(m => m.i >= from).map(m => tradeMark(m.kind,
-          "left:" + dayAt(m.i, from, n) + "%;top:" + Math.max(0, Math.min(100, pic.y(m.price))) + "%")).join("") +
+        '<div class="pcard-plot">' + pic.html + pic.marks.map(m => tradeMark(m.kind,
+          "left:" + dayAt(m.x, pic.start, n) + "%;top:" + pic.y(m.price) + "%")).join("") +
         '<i class="pc-cursor"></i><i class="pc-dot"></i></div><div class="pc-since">since ' + ovData.dates[from] + "</div>";
       el.dataset.many = String(h.marks.length > 14);
       el.querySelector(".pc-t").textContent = r.t;
       el.querySelector("button").addEventListener("click", () => openCompany(r.t, "holdings"));
       box.appendChild(el);
-      return { el, h, from, y: pic.y, r };
+      return { el, h, from, start: pic.start, y: pic.y, r };
     });
   }
   cardPlots.forEach(c => { c.r = rows.find(r => r.t === c.r.t); });
@@ -144,7 +144,7 @@ function drawCards() {
 function readCards(i) {
   const day = i === null ? null : ovData.dates[i];
   $("cards-hint").textContent = day ? day + ", the same day on every card" : "point at a chart to read one day on all of them";
-  for (const { el, h, from, y, r } of cardPlots) {
+  for (const { el, h, from, start, y, r } of cardPlots) {
     const on = i !== null && i >= from && h.close[i] !== null, avg = on ? h.avg[i] : null;
     const p = i === null ? plPct(r) : on && avg ? (h.close[i] / avg - 1) * 100 : null, tag = el.querySelector(".pc-p");
     tag.textContent = i !== null && p === null ? "not held" : pct(p, 1);
@@ -154,7 +154,7 @@ function readCards(i) {
     el.querySelector(".pc-v").textContent = on ? (avg ? "average " + money(avg) : "") : i === null ? moneyShort(r.v) + (r.w === null ? "" : " · " + r.w.toFixed(1) + "%") : "";
     el.dataset.on = String(on);
     if (!on) continue;
-    const left = dayAt(i, from, h.close.length) + "%";
+    const left = dayAt(i, start, h.close.length) + "%";
     el.querySelector(".pc-cursor").style.left = left;
     Object.assign(el.querySelector(".pc-dot").style, { left, top: y(h.close[i]) + "%" });
   }
@@ -184,7 +184,7 @@ if (typeof document !== "undefined") {
     const plot = e.target.closest(".pcard-plot");
     if (!plot || !ovData) return readCards(null);
     const b = plot.getBoundingClientRect(), card = cardPlots.find(c => c.el.contains(plot));
-    if (card) readCards(dayFrom((e.clientX - b.left) / b.width * 100, card.from, card.h.close.length));
+    if (card) readCards(dayFrom((e.clientX - b.left) / b.width * 100, card.start, card.h.close.length));
   });
   $("cards").addEventListener("pointerleave", () => { if (cardPlots.length) readCards(null); });
 

@@ -127,21 +127,46 @@ function priceAgainst(close, avg, sx, sy) {
   return { price, mine, up, down };
 }
 
+/* The daily closes with your trades threaded in. A close is the end of its day,
+   so a trade sits between it and the close before, at the price you got: a share
+   bought at the day's high starts the line there, not at that evening's close.
+   The average holds until the day's last trade and then steps, so a buy moves it
+   straight up or down instead of sloping from the day before.
+   `trades` are {i: day index, price} in ledger order. Returns the points as
+   {x: in days, c: price, a: average}, and `at`, each trade's x in that order. */
+function threadTrades(close, avg, trades) {
+  const byDay = new Map(), points = [], at = [];
+  trades.forEach((t, k) => { if (!byDay.has(t.i)) byDay.set(t.i, []); byDay.get(t.i).push(k); });
+  for (let i = 0; i < close.length; i++) {
+    const today = byDay.get(i) || [], a1 = avg[i] ?? null, a0 = (i ? avg[i - 1] : null) ?? a1;
+    today.forEach((k, j) => {
+      at[k] = i - 1 + (j + 1) / (today.length + 1);
+      points.push({ x: at[k], c: trades[k].price, a: a0 });
+      if (j === today.length - 1 && a1 !== a0) points.push({ x: at[k], c: trades[k].price, a: a1 });
+    });
+    points.push({ x: i, c: close[i], a: a1 });
+  }
+  return { points, at };
+}
+
 /* The same picture as a small stretchable svg: `h` is one entry of the
-   /api/history holdings. It fills the width from the day you first held it. */
+   /api/history holdings. It fills the width from your first purchase, at `start`.
+   `marks` are the trades on it, each with its `x` in days. */
 function priceSvg(h, cls) {
-  const from = firstHeld(h), close = h.close.slice(from), avg = h.avg.slice(from), n = close.length;
+  const from = firstHeld(h), n = h.close.length, trades = h.marks.filter(m => m.i >= from);
+  const t = threadTrades(h.close.slice(from), h.avg.slice(from), trades.map(m => ({ i: m.i - from, price: m.price })));
+  const start = from + t.points[0].x, close = t.points.map(p => p.c), avg = t.points.map(p => p.a);
   const seen = close.concat(avg).filter(v => v !== null && v !== undefined);
   const lo = Math.min(...seen), hi = Math.max(...seen), span = hi - lo || hi || 1;
   const y = (v) => 96 - (v - lo) / span * 92;
-  const d = priceAgainst(close, avg, (i) => (n > 1 ? i / (n - 1) * 100 : 50), y);
-  return { y, html: `<svg class="viz-pva ${cls || ""}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">` +
+  const d = priceAgainst(close, avg, (k) => dayAt(from + t.points[k].x, start, n), y);
+  return { y, start, marks: trades.map((m, k) => ({ ...m, x: from + t.at[k] })), html: `<svg class="viz-pva ${cls || ""}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">` +
     `<path class="pva-up" d="${d.up}"/><path class="pva-down" d="${d.down}"/><path class="pva-mine" d="${d.mine}"/><path class="pva-price" d="${d.price}"/></svg>` };
 }
 const firstHeld = (h) => Math.max(0, h.shares.findIndex(s => s > 0));
-/* Where day `i` falls across that width, in %, and back again. */
-const dayAt = (i, from, n) => (n - 1 > from ? (i - from) / (n - 1 - from) * 100 : 50);
-const dayFrom = (at, from, n) => Math.max(from, Math.min(n - 1, Math.round(from + at / 100 * (n - 1 - from))));
+/* Where day `i` falls across that width, in %, and back again. `start` may lie between two days. */
+const dayAt = (i, start, n) => (n - 1 > start ? (i - start) / (n - 1 - start) * 100 : 50);
+const dayFrom = (at, start, n) => Math.max(Math.ceil(start), Math.min(n - 1, Math.round(start + at / 100 * (n - 1 - start))));
 /* This company's daily picture, once /api/history has arrived (overview.js loads it). */
 const historyOf = (ticker) => (typeof ovData !== "undefined" && ovData && ovOwner === SERVER.active && ovData.holdings && ovData.holdings[ticker]) || null;
 
@@ -173,4 +198,4 @@ function moveTrack(el, v) {
   place("ghost", has(v.ghost), at(v.ghost || 0));
 }
 
-if (typeof module !== "undefined") module.exports = { squarify, priceAgainst, driftTone, trackMax, dayAt, dayFrom, mixHex, inkOn, diverging };
+if (typeof module !== "undefined") module.exports = { squarify, priceAgainst, threadTrades, priceSvg, driftTone, trackMax, dayAt, dayFrom, mixHex, inkOn, diverging };

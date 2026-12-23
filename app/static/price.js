@@ -2,7 +2,7 @@
 
 /* Price chart on a company page: daily closes from /api/prices against your
    average price day by day (/api/history), shaded where the price was above or
-   below it, with your buys and sales as triangles. Loaded after
+   below it, with your buys and sales as triangles at the price you got. Loaded after
    company.js, which calls renderPrice() whenever it draws a company's
    Overview. Plain SVG. */
 
@@ -59,8 +59,11 @@ function drawPrice(ticker) {
   const mine = bars.map(b => (h ? byDay.get(b[0]) ?? null : avg));
   const trades = h ? h.marks.filter(m => m.date >= bars[0][0])
     : (SERVER.transactions || []).filter(t => t.ticker === ticker && (t.kind === "buy" || t.kind === "sell") && t.date >= bars[0][0]);
+  // On the line at their own price. Without the history a price may predate a split, so those sit on the close.
+  const placed = trades.map(t => ({ t, i: bars.findIndex(b => b[0] >= t.date) })).filter(p => p.i >= 0);
+  const line = threadTrades(closes, mine, h ? placed.map(p => ({ i: p.i, price: p.t.price })) : []);
 
-  const vals = closes.concat(mine.filter(v => v !== null));
+  const vals = line.points.flatMap(p => [p.c, p.a]).filter(v => v !== null);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.08 || hi * 0.02; lo -= pad; hi += pad;
   const { W, H, L, R, T, B } = PR;
@@ -74,17 +77,16 @@ function drawPrice(ticker) {
   const every = Math.max(1, Math.ceil(n / 7));
   for (let i = 0; i < n; i += every)
     out += `<text class="ov-tick" x="${x(i)}" y="${H - 7}" text-anchor="middle">${bars[i][0].slice(priceRange === "1M" || priceRange === "3M" ? 5 : 2, 10)}</text>`;
-  const path = closes.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join("");
+  const at = (i) => x(Math.max(0, i));       // a trade on the first day shown starts at the edge
+  const path = line.points.map((p, i) => (i ? "L" : "M") + at(p.x).toFixed(1) + " " + y(p.c).toFixed(1)).join("");
   if (avg === null) out += `<path class="ov-area" d="${path}L${x(n - 1)} ${H - B}L${x(0)} ${H - B}Z"/>`;
   else {
-    const p = priceAgainst(closes, mine, x, y);
+    const p = priceAgainst(line.points.map(p => p.c), line.points.map(p => p.a), (i) => at(line.points[i].x), y);
     out += `<path class="pr-up" d="${p.up}"/><path class="pr-down" d="${p.down}"/><path class="pr-mine" d="${p.mine}"/>`;
   }
   out += `<path class="ov-value" d="${path}"/>`;
-  for (const t of trades) {
-    const i = bars.findIndex(b => b[0] >= t.date);
-    if (i < 0) continue;
-    const X = x(i), Y = y(closes[i]), s = t.kind === "buy" ? 1 : -1;
+  for (const [k, { t, i }] of placed.entries()) {
+    const X = h ? at(line.at[k]) : x(i), Y = y(h ? t.price : closes[i]), s = t.kind === "buy" ? 1 : -1;
     out += `<path class="pr-mark ${t.kind}" d="M${X} ${Y - 6 * s}L${X + 6.5} ${Y + 5 * s}H${X - 6.5}Z"><title>${t.kind === "buy" ? "Bought" : "Sold"} ${shares(t.shares)} at ${money(t.price)}, ${t.date}</title></path>`;
   }
   out += `<line class="ov-cursor" id="pr-cursor" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="ov-dot" id="pr-dot" r="4" visibility="hidden"/>`;
