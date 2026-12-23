@@ -11,6 +11,12 @@
 .ch-seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 4px; }
 .ch-seg button:hover { color: var(--ink); }
 .ch-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.ch-ver { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 0 20px 14px; font-size: 13px; color: var(--muted); }
+.ch-ver .ch-seg { height: auto; flex-wrap: wrap; }
+.ch-ver b { font-family: var(--mono); margin-right: 5px; }
+.ch-askbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 20px 4px; font-size: 13px; color: var(--muted); }
+.ch-askbar .btn { font-size: 12px; padding: 6px 11px; }
+.ch-body.wide { grid-template-columns: minmax(0, 1fr); }
 .ch-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--body); cursor: pointer; }
 .ch-filter { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); width: 190px; }
 .ch-filter.unused { visibility: hidden; }

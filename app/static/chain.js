@@ -7,6 +7,9 @@
    status, "confirmed" with named sources or "guess" with a reason, and every view
    shows it. Nothing here fetches or edits: the file is collected elsewhere.
 
+   Each view also comes in numbered versions (chain-designs.js), picked by the switch
+   in the header; "Old" is the drawing in this file.
+
    The top half is pure (layout, grouping, the questions put to the Analyst)
    and is what scripts/test_chain.js checks. The bottom half touches the page.
    Loaded after app.js (TABS, showTab, api, $, esc). */
@@ -225,6 +228,14 @@
   /* ---------- the page ---------- */
 
   const S = { data: null, view: "company", confirmedOnly: false, selected: "", filter: "", error: "", loading: false };
+  const D = window.ChainDesigns || { VERSIONS: [] }, VERSION_KEY = "chainVersions";
+  /* The version shown in each view, 0 for the old one; remembered in this browser. */
+  const picked = { company: 1, whole: 4, table: 7 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(VERSION_KEY) || "{}");
+    for (const v of Object.keys(picked)) if (saved[v] === 0 || D.VERSIONS.some((x) => x.n === saved[v] && x.view === v)) picked[v] = saved[v];
+  } catch (e) { /* the defaults */ }
+  const version = () => D.VERSIONS.find((x) => x.n === picked[S.view]) || null;
   const panel = $("panel-chain");
   TABS.push("chain");
   $("tab-chain").addEventListener("click", () => showTab("chain"));
@@ -352,30 +363,55 @@
     if (el && el.clientWidth && Math.abs(el.clientWidth - drawnWidth) > 1) { drawGraph(); wireNodes(); }
   }).observe(panel);
 
+  /* The numbered version, into the card that is already on the page, so it can move what it has. */
+  let versionWidth = 0;
+  function drawVersion(still, jump) {
+    const host = $("ch-version"), v = version(), d = S.data;
+    if (!host || !v) return;
+    versionWidth = host.clientWidth;
+    D.draw(host, v.n, { entities: d.entities, layers: d.layers, relations: visible(), rows: layerRows(d.entities, d.layers), selected: S.selected,
+      still: !!still, jump: jump || "", esc, name: (t) => shortName(d.entities, t), pick: (t) => pick(t) });
+    const ask = $("ch-askbar");
+    if (!ask) return;
+    ask.innerHTML = S.selected && v.n <= 3 ? "<span>Ask the Analyst about " + esc(shortName(d.entities, S.selected)) + ':</span><button type="button" class="btn" data-ask="down">If it disappoints\u2026</button><button type="button" class="btn" data-ask="up">If it surprises\u2026</button><span class="ch-faint">Fills the text box; you press send.</span>' : "";
+    wireAsk();
+  }
+  new ResizeObserver(() => {
+    const host = $("ch-version");
+    if (host && host.clientWidth && Math.abs(host.clientWidth - versionWidth) > 1) { if (picked[S.view] === 1) drawVersion(true); else versionWidth = host.clientWidth; }
+  }).observe(panel);
+
   function draw() {
     if (S.error && !S.data) { panel.innerHTML = '<section class="card ch-card"><p class="ch-msg">' + esc(S.error) + "</p></section>"; return; }
     const d = S.data;
     if (!d) { panel.innerHTML = '<section class="card ch-card"><p class="ch-msg">Loading the map\u2026</p></section>'; return; }
-    const c = counts(d.relations);
+    const c = counts(d.relations), v = version();
+    if (!S.selected && v && (S.view === "company" || v.n === 8)) S.selected = defaultCompany(d.entities, d.relations);
     const problems = d.problems && d.problems.length
       ? '<div class="ch-problems"><b>' + d.problems.length + " line" + (d.problems.length === 1 ? "" : "s") + " in the file were skipped:</b> " + esc(d.problems.slice(0, 3).join("; ")) + (d.problems.length > 3 ? "\u2026" : "") + "</div>" : "";
     /* The controls are the same size in every view (the text box finds a company in one
        view, filters in another and keeps its room in the third) and the hint sits below
        them, so nothing moves them. */
-    const box = S.view === "company"
+    const box = S.view === "company" || (v && v.n !== 6)
       ? '<div class="ch-find"><input type="search" id="ch-find" class="ch-filter" placeholder="Find a company" aria-label="Find a company by name or ticker" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ch-find-list">' +
         '<div class="search-list" id="ch-find-list" role="listbox" hidden></div></div>'
-      : '<input type="search" id="ch-filter" class="ch-filter' + (S.view === "table" ? "" : " unused") + '" placeholder="Filter relations" aria-label="Filter relations" value="' + esc(S.filter) + '">';
+      : '<input type="search" id="ch-filter" class="ch-filter' + (S.view === "table" && !v ? "" : " unused") + '" placeholder="Filter relations" aria-label="Filter relations" value="' + esc(S.filter) + '">';
     const head = '<section class="card ch-card"><div class="ch-top"><h2 class="ch-title">Supply chain</h2>' +
       '<div class="ch-controls">' + box +
       '<div class="ch-seg" role="group" aria-label="View">' +
       [["whole", "Whole chain"], ["company", "Company"], ["table", "Relations"]].map(([k, l]) => '<button type="button" data-view="' + k + '" aria-pressed="' + (S.view === k) + '">' + l + "</button>").join("") + "</div>" +
       '<label class="ch-check"><input type="checkbox" id="ch-conf"' + (S.confirmedOnly ? " checked" : "") + "> Confirmed only</label></div></div>" +
-      '<div class="ch-sub">' + VIEW_HINT[S.view] + " " + c.confirmed + " confirmed \u00b7 " + c.guess + " guesses" +
-      (d.updated ? " \u00b7 collected " + esc(d.updated) : "") + "</div>" + problems + "</section>";
+      '<div class="ch-sub">' + (v ? v.hint : VIEW_HINT[S.view]) + " " + c.confirmed + " confirmed \u00b7 " + c.guess + " guesses" +
+      (d.updated ? " \u00b7 collected " + esc(d.updated) : "") + "</div>" +
+      '<div class="ch-ver"><span>Version</span><div class="ch-seg" role="group" aria-label="Version of this view">' +
+      D.VERSIONS.filter((x) => x.view === S.view).map((x) => '<button type="button" data-version="' + x.n + '" aria-pressed="' + (x === v) + '"><b>' + x.n + "</b>" + esc(x.name) + "</button>").join("") +
+      '<button type="button" data-version="0" aria-pressed="' + !v + '">Old</button></div></div>' + problems + "</section>";
     if (!d.relations.length) {
       panel.innerHTML = head + '<section class="card ch-card"><p class="ch-msg"><b>No relations yet.</b> The map is read from <code>data/chain/relations.json</code>, which is collected from public sources ' +
         "with a link for every confirmed claim. Ask Claude Code to build or refresh it; the Analyst only reads.</p></section>";
+    } else if (v) {
+      panel.innerHTML = head + '<div class="ch-body wide"><section class="card ch-card ch-main"><div class="cv" id="ch-version"></div><div class="ch-askbar" id="ch-askbar"></div></section></div>';
+      drawVersion();
     } else {
       panel.innerHTML = head + '<div class="ch-body ' + S.view + '"><section class="card ch-card ch-main">' + (S.view === "company" ? '<div id="ch-graph"></div>' + LEGEND : S.view === "whole" ? wholeHtml() + LEGEND : tableHtml()) + "</section>" +
         '<aside class="card ch-card ch-side" id="ch-side">' + detail() + "</aside></div>";
@@ -386,7 +422,16 @@
 
   /* In a narrow window the details sit below the graph, and a click goes down to them;
      a search stays on the graph it was made for. */
-  function pick(t, stay) { S.selected = t; draw(); const side = $("ch-side"); if (side && !stay && window.innerWidth < 1100) side.scrollIntoView({ block: "nearest" }); }
+  function pick(t, stay) {
+    S.selected = t;
+    if ($("ch-version") && version()) {
+      drawVersion(false, stay ? t : "");
+      const find = $("ch-find"); if (find && stay) { find.value = ""; find.blur(); $("ch-find-list").hidden = true; find.setAttribute("aria-expanded", "false"); }
+      return;
+    }
+    draw();
+    const side = $("ch-side"); if (side && !stay && window.innerWidth < 1100) side.scrollIntoView({ block: "nearest" });
+  }
 
   function wireNodes() {
     panel.querySelectorAll(".ch-node[role]").forEach((n) => {
@@ -447,6 +492,12 @@
       draw();
       const now = panel.querySelector('[data-view="' + S.view + '"]'); if (now) now.focus({ preventScroll: true });
     }));
+    panel.querySelectorAll("[data-version]").forEach((b) => b.addEventListener("click", () => {
+      picked[S.view] = +b.dataset.version;
+      try { localStorage.setItem(VERSION_KEY, JSON.stringify(picked)); } catch (e) { /* only for this visit */ }
+      draw();
+      const now = panel.querySelector('[data-version="' + picked[S.view] + '"]'); if (now) now.focus({ preventScroll: true });
+    }));
     const conf = $("ch-conf"); if (conf) conf.addEventListener("change", () => { S.confirmedOnly = conf.checked; draw(); $("ch-conf").focus({ preventScroll: true }); });
     const flt = $("ch-filter"); if (flt) flt.addEventListener("input", () => {
       S.filter = flt.value; const pos = flt.selectionStart; draw(); const n = $("ch-filter"); if (n) { n.focus(); n.setSelectionRange(pos, pos); }
@@ -458,9 +509,13 @@
       const now = [...panel.querySelectorAll(".ch-cell")].find((x) => x.dataset.t === t); if (now) now.focus({ preventScroll: true });
     }));
     panel.querySelectorAll(".ch-link").forEach((b) => b.addEventListener("click", () => pick(b.dataset.t)));
-    panel.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => {
+    wireAsk();
+  }
+
+  function wireAsk() {
+    panel.querySelectorAll("[data-ask]").forEach((b) => { b.onclick = () => {
       const q = scenarioQuestion(nameOf(S.selected), S.selected, b.dataset.ask);
       if (typeof window.analystAsk === "function") window.analystAsk(q);
-    }));
+    }; });
   }
 })();

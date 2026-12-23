@@ -432,6 +432,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("chain.js", "text/javascript; charset=utf-8")
         if route == "/chain.css":
             return self._file("chain.css", "text/css; charset=utf-8")
+        if route == "/chain-designs.js":
+            return self._file("chain-designs.js", "text/javascript; charset=utf-8")
+        if route == "/chain-designs.css":
+            return self._file("chain-designs.css", "text/css; charset=utf-8")
         if route == "/news.js":
             return self._file("news.js", "text/javascript; charset=utf-8")
         if route == "/news.css":
