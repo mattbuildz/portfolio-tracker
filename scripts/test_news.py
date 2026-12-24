@@ -559,7 +559,7 @@ assert cmd[cmd.index("--tools") + 1] == "WebSearch" and cmd[cmd.index("--allowed
 cmd = news.stage_command("analyze")("/bin/claude")
 assert cmd[cmd.index("--tools") + 1] == "" and "--allowedTools" not in cmd
 asked = []
-got = news.find_missing([("AVGO", "a" * 16)] * 20, lambda item, ticker: asked.append(item) or {"text": "x"})
+got = news.find_missing([("AVGO", "a" * 16)] * (2 * news.FIND_LIMIT), lambda item, ticker: asked.append(item) or {"text": "x"})
 assert len(asked) == news.FIND_LIMIT and got == {"a" * 16: {"text": "x"}}
 assert news.find_missing([("AVGO", "b" * 16)], lambda *a: 1 / 0) == {}
 sel = {"by_ticker": {"AVGO": [({"id": "e1", "items": ["x"], "business": "high", "thesis": "low"}, ["x"])]}}
