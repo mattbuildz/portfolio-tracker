@@ -26,7 +26,7 @@
   --ink: #E8EBEF;
   --body: #C2C8D0;
   --muted: #98A1AD;
-  --faint: #6F7782;
+  --faint: #8C95A0;
 
   --line: #2C3138;
   --line-soft: #23272D;
@@ -60,3 +60,6 @@
 :root[data-theme="dark"] .pf-switch:hover { background: var(--blue-wash); color: var(--blue-ink); }
 :root[data-theme="dark"] .demo-toggle button.active { box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 :root[data-theme="dark"] dialog::backdrop { background: rgba(0,0,0,.65); }
+/* white on the dark theme's --blue is under 4.5:1, so a filled button is a step darker */
+:root[data-theme="dark"] .btn-primary:not([disabled], .btn-buy-go) { background: #416ADC; }
+:root[data-theme="dark"] .btn-primary:not([disabled], .btn-buy-go):hover { background: #365CC6; }

@@ -6,8 +6,8 @@
    lives in index.html :root; these extend it and are defined once, here. */
 :root {
   --co-purple-ink: #5a2fc2;     /* demo banner text on the purple wash */
-  --co-teal-ink: #0b8a84;       /* "confirmed" text on the teal wash */
-  --co-red-ink: #c62839;        /* "broken" / "decide" text on the red wash */
+  --co-teal-ink: #0a6f6a;       /* "confirmed" text on the teal wash */
+  --co-red-ink: #b32232;        /* "broken" / "decide" text on the red wash */
   --co-blue-soft: #9ccbff;      /* capacity the guidance may pay for */
   --co-blue-computed: #8fc4ff;  /* computed (not reported) quarter bars */
   --co-insight-line: #d9c9ff;   /* border of the "reading between the lines" card */
@@ -228,8 +228,9 @@ svg.chart .hatch-line { stroke: var(--purple); stroke-width: 2; opacity: .45; }
   margin: 0; padding: 16px 18px; border-radius: var(--radius-sm);
   background: var(--blue-wash); color: var(--blue-ink);
   font-size: 16px; font-weight: 600; line-height: 1.4;
+  text-indent: -.5em;   /* the opening quote mark hangs, the words line up */
 }
-.call-quote cite { display: block; margin-top: 10px; font-size: 12px; font-style: normal; font-weight: 600; color: var(--muted); }
+.call-quote cite { display: block; text-indent: 0; margin-top: 10px; font-size: 12px; font-style: normal; font-weight: 600; color: var(--muted); }
 .co-disclaimer { font-size: 11.5px; color: var(--faint); line-height: 1.5; margin: 0 0 24px; }
 
 /* "Situation at a glance": the first card of a profile, read in ten seconds. */

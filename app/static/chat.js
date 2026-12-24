@@ -576,7 +576,7 @@
 
   function build() {
     openBtn = el("button", "btn analyst-btn");
-    openBtn.type = "button"; openBtn.id = "analyst-btn";
+    openBtn.type = "button"; openBtn.id = "analyst-btn"; openBtn.setAttribute("aria-label", "Analyst");
     openBtn.setAttribute("aria-expanded", "false"); openBtn.setAttribute("aria-controls", "analyst");
     openBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>Analyst</span>';
     const bar = document.querySelector(".topbar-inner");

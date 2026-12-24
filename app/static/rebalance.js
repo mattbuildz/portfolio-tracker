@@ -95,11 +95,60 @@ function sizeCompany(rows, t, loss, drop) {
   }
   const worst = worstDrop(rows[at].bars), fallBy = drop || worst.drop;
   const byLoss = fallBy > 0 ? Math.min(100, loss / fallBy * 100) : 100, byRisk = equalRisk(cov)[at] * 100;
-  const weight = Math.floor(Math.min(byLoss, byRisk) * 10 + 1e-6) / 10, now = held > 0 ? rows[at].v / held * 100 : 0;
+  const weight = Math.round(Math.min(byLoss, byRisk) * 10) / 10, now = held > 0 ? rows[at].v / held * 100 : 0;
   const swings = rows.map((_, i) => month(i)).filter((_, i) => i !== at);
   return { weight, now, byLoss, byRisk, decides: byLoss <= byRisk ? "loss" : "risk", worst, fallBy, corr, n, from: days[0], since: rows[at].bars[0][0],
            month: month(at), monthRest: swings.length ? swings.reduce((a, v) => a + v, 0) / swings.length : null,
-           lossNow: now * fallBy / 100, lossThen: weight * fallBy / 100, fallNow: fall(now / 100), fallThen: fall(weight / 100), move: (weight - now) / 100 * held };
+           lossTop: byRisk * fallBy / 100, lossNow: now * fallBy / 100, lossThen: weight * fallBy / 100, fallNow: fall(now / 100), fallThen: fall(weight / 100), move: (weight - now) / 100 * held };
+}
+
+/* The sizing charts. `s` is what sizeCompany() returned plus {t, loss}, `W` the
+   width in px, so the text keeps its size at any width. The scale depends on the
+   company, not on the typed numbers: it does not jump while they are being typed. */
+const sizeTop = (s) => { const top = Math.max(s.now, s.byRisk) * 1.15, step = top > 50 ? 20 : 10; return { step, max: Math.min(100, Math.max(40, Math.ceil(top / step) * step)) }; };
+const sizeText = (x, y, text, anchor = "start", cls = "") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" class="${cls}">${text}</text>`;
+const sizeLine = (x1, y1, x2, y2, cls) => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="${cls}"/>`;
+const sizeSvg = (W, H, label, body) => `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${body}</svg>`;
+/* The middle of a centred label, moved so that the label stays inside the drawing. */
+const sizeMid = (x, text, W, px) => { const half = text.length * px / 2; return Math.max(half, Math.min(W - half, x)); };
+const sizeWords = (s) => `${s.t}: ceiling ${s.weight.toFixed(1)}%, loss limit ${s.byLoss.toFixed(1)}%, equal risk ${s.byRisk.toFixed(1)}%, today ${s.now.toFixed(1)}%`;
+
+/* Both limits and today's weight on one line. */
+function sizeAxis(s, W) {
+  const { max, step } = sizeTop(s), X = (v) => 8 + Math.min(v, max) / max * (W - 16), byLoss = s.decides === "loss";
+  const top = (byLoss ? "Loss limit " : "Equal risk ") + s.weight.toFixed(1) + "% = ceiling", v = byLoss ? s.byRisk : s.byLoss;
+  const other = (byLoss ? "Equal risk " : "Loss limit ") + v.toFixed(1) + "%" + (v > max ? " →" : ""), wide = other.length * 6.6;
+  const fits = X(v) + wide < W, today = "today " + s.now.toFixed(1) + "%", x = X(s.weight), ticks = [];
+  for (let q = 0; q <= max; q += step) ticks.push(sizeText(X(q), 118, q + "%", q === 0 ? "start" : q === max ? "end" : "middle"));
+  return sizeSvg(W, 124, sizeWords(s), `<rect x="8" y="52" width="${W - 16}" height="16" rx="4" class="sz-track"/><rect x="8" y="52" width="${(x - 8).toFixed(1)}" height="16" rx="4" class="sz-room"/>` +
+    sizeLine(X(v), 42, X(v), 76, "sz-other") + sizeLine(x, fits || x < W - wide - 8 ? 22 : 42, x, 76, "sz-limit") + `<circle cx="${X(s.now).toFixed(1)}" cy="60" r="7" class="sz-now"/>` +
+    sizeText(sizeMid(x, top, W, 7.6), 16, top, "middle", "sz-strong") + (fits ? sizeText(X(v) + 1, 36, other) : sizeText(W, 36, other, "end")) + sizeText(sizeMid(X(s.now), today, W, 6.6), 92, today, "middle") + ticks.join(""));
+}
+
+/* The same three numbers as bars: the shorter limit is the ceiling. */
+function sizeBarsChart(s, W) {
+  const { max } = sizeTop(s), left = 84, len = (v) => Math.min(v, max) / max * (W - left - 64), end = left + len(s.weight);
+  const bar = (y, name, v, cls) => sizeText(0, y + 15, name) + `<rect x="${left}" y="${y}" width="${len(v).toFixed(1)}" height="20" rx="3" class="${cls}"/>` +
+    sizeText(name === "Today" && v < s.weight ? Math.max(left + len(v), end) + 8 : left + len(v) + 8, y + 15, v.toFixed(1) + "%" + (v > max ? " →" : ""), "start", cls === "sz-win" ? "sz-strong" : "");
+  return sizeSvg(W, 116, sizeWords(s), bar(8, "Loss limit", s.byLoss, s.decides === "loss" ? "sz-win" : "sz-lose") + bar(38, "Equal risk", s.byRisk, s.decides === "risk" ? "sz-win" : "sz-lose") +
+    bar(80, "Today", s.now, "sz-day") + sizeLine(end, 2, end, 108, "sz-dash"));
+}
+
+/* Every accepted loss against every weight: what fits, and which limit the rest breaks. */
+function sizeMap(s, W) {
+  const { max, step } = sizeTop(s), H = 288, low = H - 44, high = 34, left = 40, xm = Math.max(20, Math.ceil(s.loss / 20) * 20);
+  const X = (v) => left + v / xm * (W - left - 16), Y = (v) => low - Math.min(v, max) / max * (low - high), at = (l) => l / s.fallBy * 100;
+  const knee = Math.min(s.lossTop, xm), out = Math.min(xm, max * s.fallBy / 100), end = Math.min(s.byRisk, at(xm)), gap = s.now - s.weight;
+  const P = (...q) => q.map(([l, w]) => X(l).toFixed(1) + "," + Y(w).toFixed(1)).join(" "), grid = [];
+  for (let q = 0; q <= max; q += step) grid.push(sizeLine(left, Y(q), W - 16, Y(q), "sz-grid") + sizeText(left - 6, Y(q) + 4, q + "%", "end"));
+  for (let i = 0; i <= 4; i++) grid.push(sizeText(X(xm * i / 4), low + 17, xm * i / 4 + "%", "middle"));
+  return sizeSvg(W, H, sizeWords(s), `<polygon points="${P([0, 0], [knee, at(knee)], [out, at(out)], [out, max], [0, max])}" class="sz-loss"/>` +
+    `<polygon points="${P([knee, at(knee)], [out, at(out)], [xm, at(out)], [xm, end])}" class="sz-risk"/><polygon points="${P([0, 0], [knee, at(knee)], [xm, end], [xm, 0])}" class="sz-fits"/>` + grid.join("") +
+    `<polyline points="${P([0, 0], [knee, at(knee)], [xm, end])}" class="sz-edge"/>` + sizeText(left + 8, high + 17, "loses too much") +
+    (Y(end) - Y(at(out)) > 26 ? sizeText(W - 22, (Y(end) + Y(at(out))) / 2 + 4, "swings too much", "end") : "") + (low - Y(end) > 26 ? sizeText(W - 22, low - 8, "fits", "end") : "") +
+    (Math.abs(gap) > .3 ? sizeLine(X(s.loss), Y(s.now), X(s.loss), Y(s.weight), "sz-gap") : "") + `<circle cx="${X(s.loss).toFixed(1)}" cy="${Y(s.now).toFixed(1)}" r="7" class="sz-now"/>` +
+    sizeText(W - 16, 16, Math.abs(gap) < .05 ? "today is at the ceiling" : `today ${s.now.toFixed(1)}%, ${Math.abs(gap).toFixed(1)} pp ${gap > 0 ? "over" : "of room"}`, "end", "sz-strong") + sizeText(0, 16, "Weight") +
+    sizeText((left + W - 16) / 2, H - 6, "Portfolio loss you accept", "middle"));
 }
 
 let rebView = "now";             // or "after": the dots and slices show the portfolio after the plan
@@ -225,7 +274,7 @@ function drawCircle(rows, after, score) {
 
 /* ---------- sizing, the card ---------- */
 const sizeBars = new Map();      // ticker -> its daily closes, as /api/prices sent them
-let sizeAsk = 0;
+let sizeAsk = 0, sizeShown = null;   // the last result, for a redraw at another width
 
 const sizeDay = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const sizePct = (n) => n.toFixed(1) + "%";
@@ -270,6 +319,7 @@ function drawSizing() {
 
   $("size-drop").placeholder = s.worst.drop.toFixed(1);
   const name = esc(t), near = Math.abs(s.weight - s.now) < .05;
+  sizeShown = { ...s, t: name, loss };
   const why = [
     ["loss", "Loss limit", s.byLoss, `You accept losing ${sizePct(loss)} of the portfolio on one company. ` +
       (drop ? `You assume ${name} can fall ${sizePct(drop)}; its worst fall in these prices was ${sizePct(s.worst.drop)}. ` : `${name}'s worst fall since ${sizeDay(s.since)} was ${sizePct(s.worst.drop)}, from ${sizeDay(s.worst.from)} to ${sizeDay(s.worst.to)}. `) +
@@ -279,17 +329,29 @@ function drawSizing() {
         `(1 is moving as one, 0 is no link). With all ${s.n} companies sized this way, each would cause 1/${s.n} of the portfolio's swings.`],
   ];
   out.innerHTML = `<div class="size-top"><div><div class="bl">${name}, at most</div><div class="size-big num">${sizePct(s.weight)}</div></div>` +
-    `<p>${s.decides === "loss" ? "The loss limit" : "Equal risk"} is the lower of the two, so it decides. ` +
+    `<p>${s.decides === "loss" ? "The loss limit is the lower of the two, so it decides."
+      : `Equal risk is the lower of the two, so it decides. Accepting a loss above ${sizePct(s.lossTop)} no longer raises the result.`} ` +
     (near ? "That is where the company is today." : s.move > 0 ? `Today it is ${sizePct(s.now)}, ${(s.weight - s.now).toFixed(1)} pp under the ceiling. That is room, not a reason to buy.`
       : `Today it is ${sizePct(s.now)}, ${(s.now - s.weight).toFixed(1)} pp over. Coming down to it means selling about ${shares(-s.move / p.price)} shares (${money(-s.move)}) and moving the money into the other companies.`) +
     ` Your target is ${sizePct(p.target)}.</p><button type="button" class="btn" id="size-use">Use ${sizePct(s.weight)} as the target</button></div>` +
     '<ol class="size-why">' + why.map(([k, h, w, text]) => `<li${k === s.decides ? ' class="on"' : ""}><b>${h}<span class="num">${sizePct(w)}</span></b><p>${text}</p></li>`).join("") + "</ol>" +
+    '<div class="size-charts"><div><h4>1. Two limits on one line</h4><div id="size-axis"></div><h4>1B. The shorter bar wins</h4><div id="size-bars"></div></div>' +
+    '<div><h4>2A. What fits</h4><div id="size-map"></div></div></div>' +
     `<table class="size-table"><thead><tr><th></th><th>Today, ${sizePct(s.now)}</th><th>At ${sizePct(s.weight)}</th></tr></thead><tbody>` +
     `<tr><td>Lost if ${name} alone falls ${sizePct(s.fallBy)}</td><td>${sizePct(s.lossNow)}</td><td>${sizePct(s.lossThen)}</td></tr>` +
     `<tr><td>Worst fall of the whole portfolio since ${sizeDay(s.from)}, had it held these weights</td><td>${sizePct(s.fallNow)}</td><td>${sizePct(s.fallThen)}</td></tr></tbody></table>` +
     `<p class="viz-note">The prices start on ${sizeDay(s.since)}; if you know of a deeper fall before that, type it above.` +
     (short.length ? " Left out for too few prices: " + short.map(esc).join(", ") + "." : "") +
     " This is arithmetic on past prices and on the loss you chose. It does not know whether the company is good or its price fair, and it is not advice.</p>";
+  drawSizeCharts();
+}
+
+/* Drawn at the width they have on screen; a hidden tab has none and is drawn when it opens. */
+function drawSizeCharts() {
+  for (const [id, chart] of [["size-axis", sizeAxis], ["size-bars", sizeBarsChart], ["size-map", sizeMap]]) {
+    const box = $(id), W = box ? Math.round(box.clientWidth) : 0;
+    if (W && sizeShown) box.innerHTML = chart(sizeShown, W);
+  }
 }
 
 if (typeof document !== "undefined") {
@@ -300,6 +362,8 @@ if (typeof document !== "undefined") {
     loadSizing();
   });
   $("size-drop").addEventListener("input", loadSizing);
+  let sizeWide = 0;
+  new ResizeObserver(([e]) => { if (e.contentRect.width !== sizeWide) { sizeWide = e.contentRect.width; drawSizeCharts(); } }).observe($("size-out"));
   $("size-out").addEventListener("click", (e) => {
     const p = e.target.id === "size-use" && POSITIONS.find(x => x.t === $("size-pick").value);
     if (!p) return;
@@ -367,4 +431,4 @@ if (typeof document !== "undefined") {
   document.addEventListener("pointercancel", () => drop(false));
 }
 
-if (typeof module !== "undefined") module.exports = { onTarget, noSaleAmount, sliderTop, sliceRadius, slicePath, RING, worstDrop, covariance, equalRisk, sizeCompany };
+if (typeof module !== "undefined") module.exports = { onTarget, noSaleAmount, sliderTop, sliceRadius, slicePath, RING, worstDrop, covariance, equalRisk, sizeCompany, sizeAxis, sizeBarsChart, sizeMap };

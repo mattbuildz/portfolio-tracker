@@ -46,7 +46,7 @@ body { font-feature-settings: "tnum" 0; }
   font: inherit; font-size: 13px; padding: 0 12px 0 33px;
 }
 .search input::placeholder { color: var(--chrome-mute); }
-.search input:focus { outline: 0; background: rgba(255,255,255,.12); border-color: #6F8FF0; }
+.search input:focus { outline: 0; background: rgba(255,255,255,.12); border-color: #8FA8F5; box-shadow: 0 0 0 1px #8FA8F5; }
 .search input::-webkit-search-cancel-button { display: none; }
 .search-list {
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60; min-width: 280px;
@@ -226,11 +226,10 @@ dialog::backdrop { background: rgba(21,24,28,.5); }
 @media (max-width: 860px) {
   .sidenav { top: auto; bottom: 0; left: 0; right: 0; width: auto; height: 56px; flex-direction: row;
     padding: 4px 6px; border-right: 0; border-top: 1px solid var(--chrome-line); overflow-x: auto; overflow-y: hidden; }
-  .sidenav button { width: 64px; flex: none; padding: 5px 2px; }
+  .sidenav button { width: 72px; flex: none; padding: 5px 2px; }
   .sidenav button[aria-selected="true"]::before { left: 10px; right: 10px; top: -4px; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
   main { padding: 16px 14px 90px; }
-  .search { flex-basis: 120px; }
-  .snapshot-status, .wordmark span:not(.wm-mark) { display: none; }
+  .snapshot-status { display: none; }
 }
 
 /* ---------- company page ---------- */
@@ -264,9 +263,8 @@ dialog::backdrop { background: rgba(21,24,28,.5); }
 @media (max-width: 560px) {
   .topbar-inner { gap: 8px; padding: 0 10px; }
   .wordmark, .topbar-spacer { display: none; }
-  .pf-switch #pf-name { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .search { flex: 1 1 70px; min-width: 0; }
-  .topbar .btn { padding: 7px 9px; white-space: nowrap; }
+  .topbar .btn { padding: 7px 9px; }
+  .topbar .analyst-btn span { display: none; }
 }
 
 /* ---------- denser tables ----------
@@ -296,3 +294,25 @@ table.tx { width: auto; min-width: min(100%, 760px); }
 .topbar .btn, .topbar .pf-switch, .topbar .demo-toggle, .topbar .nav-arrows { flex: none; white-space: nowrap; }
 .topbar .snapshot-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .topbar .search { flex: 1 1 200px; max-width: 340px; }
+
+/* narrower still: the name goes first, then search and the figures switch take
+   a second row, so no button is ever pushed off the page */
+@media (max-width: 1060px) {
+  .wordmark span:not(.wm-mark) { display: none; }
+  .pf-switch #pf-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .search { min-width: 100px; }
+}
+@media (max-width: 860px) {
+  :root { --bar: 92px; }
+  .topbar-inner { flex-wrap: wrap; align-content: center; row-gap: 6px; }
+  .topbar .topbar-spacer { display: block; }
+  .topbar .demo-toggle, .topbar .search { order: 1; }
+  .topbar .search { flex: 1 1 40%; max-width: none; }
+}
+@media (max-width: 560px) {
+  .topbar-inner { column-gap: 6px; }
+  .pf-switch #pf-name { max-width: 84px; }
+  .topbar .topbar-spacer { display: none; }
+  .topbar .analyst-btn { margin-left: auto; }
+}
+@media (max-width: 400px) { .pf-switch #pf-name { max-width: 52px; } }

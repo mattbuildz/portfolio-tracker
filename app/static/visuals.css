@@ -240,6 +240,26 @@ main > [role="tabpanel"]:not([hidden]) { animation: viz-fade .22s ease; }
 .size-why li.on { box-shadow: inset 0 0 0 2px var(--blue); }
 .size-why b { display: flex; justify-content: space-between; gap: 12px; color: var(--ink); }
 .size-why p { margin: 6px 0 0; font-size: 13px; }
+.size-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 8px 32px; margin: 22px 0; }
+.size-charts > div { min-width: 0; }
+.size-charts h4 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.size-charts svg { display: block; width: 100%; height: auto; margin-bottom: 16px; }
+.size-charts text { font-size: 12px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.size-charts .sz-strong { font-size: 13px; font-weight: 650; fill: var(--ink); }
+.sz-track { fill: var(--sunken); }
+.sz-room { fill: var(--blue); opacity: .35; }
+.sz-limit, .sz-edge { stroke: var(--blue); stroke-width: 3; fill: none; stroke-linejoin: round; }
+.sz-other { stroke: var(--faint); stroke-width: 2; }
+.sz-now { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
+.sz-win { fill: var(--blue); }
+.sz-lose { fill: var(--faint); opacity: .45; }
+.sz-day { fill: var(--ink); opacity: .8; }
+.sz-dash { stroke: var(--blue); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.sz-grid { stroke: var(--line); }
+.sz-gap { stroke: var(--ink); stroke-width: 2; }
+.sz-loss { fill: var(--red); opacity: .16; }
+.sz-risk { fill: var(--amber); opacity: .2; }
+.sz-fits { fill: var(--blue); opacity: .2; }
 .size-table { width: 100%; margin-bottom: 14px; }
 .size-table th, .size-table td { text-align: right; font-variant-numeric: tabular-nums; }
 .size-table th:first-child, .size-table td:first-child { text-align: left; white-space: normal; }
