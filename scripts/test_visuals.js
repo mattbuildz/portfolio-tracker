@@ -85,4 +85,27 @@ near(area(10, 20) * 1.5, area(15, 20), 1e-6);
 near(area(10, 20), area(10, 40), 1e-6);
 assert.strictEqual(R.sliceRadius(90, 1), R.RING.far);
 assert.ok(!/NaN/.test(R.slicePath(100, 0, 2 * Math.PI)) && !/NaN/.test(R.slicePath(100, 0, .001)));
+/* Sizing: the deepest fall, equal parts of the risk, and the lower ceiling decides. */
+assert.deepStrictEqual(R.worstDrop([["a", 10], ["b", 20], ["c", 15], ["d", 21], ["e", 10.5], ["f", 12]]), { drop: 50, from: "d", to: "e" });
+assert.strictEqual(R.worstDrop([["a", 1], ["b", 2]]).drop, 0);
+const even = (cov, w) => { const part = cov.map((row, i) => w[i] * row.reduce((a, c, j) => a + c * w[j], 0)); part.forEach(q => near(q / part[0], 1, 1e-6)); near(w.reduce((a, x) => a + x, 0), 1); };
+let w2 = R.equalRisk([[4, 0], [0, 1]]);                          // twice the swings, half the weight
+near(w2[0], 1 / 3); even([[4, 0], [0, 1]], w2);
+const twins = [[1, .9, 0], [.9, 1, 0], [0, 0, 1]], w3 = R.equalRisk(twins);
+even(twins, w3); assert.ok(w3[2] > w3[0] && Math.abs(w3[0] - w3[1]) < 1e-9, "two that move together get less each");
+
+const day = (i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+const walk = (f, n = 200) => { let v = 100; return Array.from({ length: n }, (_, i) => [day(i), i ? v *= 1 + f(i) : v]); };
+const wild = walk(i => (i % 2 ? .04 : -.04)), calm = walk(i => (i % 4 < 2 ? .01 : -.01));
+const book = [{ t: "AAA", v: 500, bars: wild }, { t: "BBB", v: 500, bars: calm }];
+let z = R.sizeCompany(book, "AAA", 8, 80);
+near(z.byLoss, 10); near(z.weight, 10); assert.strictEqual(z.decides, "loss");
+near(z.now, 50); near(z.move, -400); near(z.lossNow, 40); near(z.lossThen, 8);
+z = R.sizeCompany(book, "AAA", 50, 60);
+assert.strictEqual(z.decides, "risk"); near(z.byRisk, 20, .5); near(z.weight, z.byRisk, .1); assert.ok(z.fallThen < z.fallNow);
+near(R.sizeCompany(book, "AAA", 8, null).fallBy, R.worstDrop(wild).drop);          // nothing typed: the worst fall seen
+near(R.sizeCompany([book[0], { ...book[1], v: 0 }], "BBB", 8, 50).now, 0);         // a company not bought yet
+z = R.sizeCompany([book[0]], "AAA", 8, 40);                                        // the only company
+near(z.byRisk, 100); near(z.weight, 20); assert.strictEqual(z.corr, null);
+assert.strictEqual(R.sizeCompany([{ t: "AAA", v: 1, bars: wild.slice(0, 50) }], "AAA", 8, 40), null);
 console.log("ok");

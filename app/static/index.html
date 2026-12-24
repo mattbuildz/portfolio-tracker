@@ -990,6 +990,21 @@
         <div class="reb-example" id="reb-example"></div>
       </section>
     </div>
+
+    <section class="card" aria-labelledby="size-label">
+      <div class="card-head">
+        <span class="card-title" id="size-label">How large may one company be?</span>
+        <span class="hint">a ceiling from the loss you accept and from how the company moves with the others</span>
+      </div>
+      <div class="rebalance-body">
+        <div class="reb-row size-row">
+          <div class="field"><label for="size-pick">Company</label><select id="size-pick"></select></div>
+          <div class="field"><label for="size-loss">Portfolio loss I accept, %</label><input type="text" id="size-loss" value="8" inputmode="decimal"></div>
+          <div class="field"><label for="size-drop">If it falls by, %</label><input type="text" id="size-drop" placeholder="worst seen" inputmode="decimal"></div>
+        </div>
+        <div id="size-out" aria-live="polite"></div>
+      </div>
+    </section>
   </div>
 
   <!-- ============================ HOLDINGS ============================ -->

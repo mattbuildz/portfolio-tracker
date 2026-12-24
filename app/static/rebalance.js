@@ -2,7 +2,8 @@
 
 /* Rebalance tab, the pictures around the plan: a track per company (dot = where
    it is, marker = target, drag the marker to change it) and the circle that a
-   balanced portfolio fills exactly. app.js owns the targets, the plan and saving;
+   balanced portfolio fills exactly, and the card that works out how large one
+   company may be. app.js owns the targets, the plan and saving;
    it calls renderRebalance(plan) with what currentPlan() worked out. */
 
 /* How much of the money is already in the right place: 100 minus half of all the
@@ -23,6 +24,82 @@ function sliderTop(held, need) {
   const top = Math.max(need === null ? 0 : Math.min(need * 1.1, held / 2), need === null ? held / 2 : 0, 1000);
   const mag = 10 ** Math.floor(Math.log10(top)), n = top / mag;
   return [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(q => n <= q + 1e-9) * mag;
+}
+
+/* ---------- sizing: how large one company may be ----------
+   Two ceilings, and the lower one decides. The loss limit divides what you accept
+   losing on one company by how far it can fall. Equal risk is the weight at which
+   every company adds the same share of the portfolio's swings, so one that moves
+   more, or moves with the rest, gets less. Neither says anything about the price. */
+const SIZE_DAYS = 120;           // fewer shared days than this say too little about how companies move together
+
+/* The deepest fall from a high, in %, with the days it began and ended. */
+function worstDrop(bars) {
+  let peak = bars[0], worst = { drop: 0, from: null, to: null };
+  for (const b of bars) {
+    if (b[1] >= peak[1]) peak = b;
+    else if ((1 - b[1] / peak[1]) * 100 > worst.drop) worst = { drop: (1 - b[1] / peak[1]) * 100, from: peak[0], to: b[0] };
+  }
+  return worst;
+}
+
+/* Daily returns of every company over the days all of them have a close. */
+function sharedReturns(bars) {
+  const maps = bars.map(b => new Map(b)), days = bars[0].map(b => b[0]).filter(d => maps.every(m => m.get(d) > 0));
+  return { days, returns: maps.map(m => days.slice(1).map((d, i) => m.get(d) / m.get(days[i]) - 1)) };
+}
+
+function covariance(returns) {
+  const n = returns[0].length, mean = returns.map(r => r.reduce((a, x) => a + x, 0) / n);
+  return returns.map((a, i) => returns.map((b, j) => a.reduce((sum, x, k) => sum + (x - mean[i]) * (b[k] - mean[j]), 0) / (n - 1)));
+}
+
+/* Weights (they add up to 1) at which each company's part of the variance is the
+   same. Solved one company at a time; each step is the root of a quadratic. */
+function equalRisk(cov) {
+  const n = cov.length, x = cov.map((row, i) => 1 / Math.sqrt(row[i]));
+  for (let round = 0; round < 500; round++) {
+    let moved = 0;
+    for (let i = 0; i < n; i++) {
+      const b = cov[i].reduce((a, c, j) => (j === i ? a : a + c * x[j]), 0);
+      const next = (-b + Math.sqrt(b * b + 4 * cov[i][i] / n)) / (2 * cov[i][i]);
+      moved = Math.max(moved, Math.abs(next / x[i] - 1));
+      x[i] = next;
+    }
+    if (moved < 1e-10) break;
+  }
+  const sum = x.reduce((a, v) => a + v, 0);
+  return x.map(v => v / sum);
+}
+
+/* `rows` are {t, v, bars} with the company being sized among them, `t` is that
+   company, `loss` the accepted loss in % of the portfolio, `drop` the assumed fall
+   in % or null for the worst one in the prices. Null when there is too little data. */
+function sizeCompany(rows, t, loss, drop) {
+  const at = rows.findIndex(r => r.t === t), { days, returns } = sharedReturns(rows.map(r => r.bars));
+  if (at < 0 || days.length < SIZE_DAYS) return null;
+  const cov = covariance(returns), n = rows.length, month = (i) => Math.sqrt(cov[i][i] * 21) * 100;
+  if (cov.some((row, i) => !(row[i] > 0))) return null;
+  const held = rows.reduce((a, r) => a + r.v, 0), rest = held - rows[at].v;
+  /* The company at weight w, the others keeping their proportions to one another. */
+  const mix = (w) => rows.map((r, i) => (i === at ? w : rest > 0 ? r.v / rest * (1 - w) : (1 - w) / (n - 1)));
+  const fall = (w) => {
+    const m = mix(w);
+    let value = 1;
+    return worstDrop([[days[0], 1], ...days.slice(1).map((d, k) => [d, value *= 1 + m.reduce((a, q, i) => a + q * returns[i][k], 0)])]).drop;
+  };
+  let corr = null;
+  if (n > 1) {
+    const m = mix(0), into = cov[at].reduce((a, c, j) => a + c * m[j], 0), others = m.reduce((a, q, i) => a + q * cov[i].reduce((b, c, j) => b + c * m[j], 0), 0);
+    corr = into / Math.sqrt(cov[at][at] * others);
+  }
+  const worst = worstDrop(rows[at].bars), fallBy = drop || worst.drop;
+  const byLoss = fallBy > 0 ? Math.min(100, loss / fallBy * 100) : 100, byRisk = equalRisk(cov)[at] * 100;
+  const weight = Math.floor(Math.min(byLoss, byRisk) * 10 + 1e-6) / 10, now = held > 0 ? rows[at].v / held * 100 : 0;
+  const swings = rows.map((_, i) => month(i)).filter((_, i) => i !== at);
+  return { weight, now, byLoss, byRisk, decides: byLoss <= byRisk ? "loss" : "risk", worst, fallBy, corr, n, from: days[0], since: rows[at].bars[0][0],
+           month: month(at), monthRest: swings.length ? swings.reduce((a, v) => a + v, 0) / swings.length : null,
+           lossNow: now * fallBy / 100, lossThen: weight * fallBy / 100, fallNow: fall(now / 100), fallThen: fall(weight / 100), move: (weight - now) / 100 * held };
 }
 
 let rebView = "now";             // or "after": the dots and slices show the portfolio after the plan
@@ -63,6 +140,7 @@ function renderRebalance(plan) {
 
   drawTracks(rows, after);
   drawCircle(usable ? rows : [], after, after ? s1 : s0);
+  drawSizing();
 }
 
 function drawTracks(rows, after) {
@@ -145,7 +223,92 @@ function drawCircle(rows, after, score) {
     (zero.length ? " " + zero.join(", ") + (zero.length === 1 ? " has" : " have") + " a 0% target, so no slice." : "");
 }
 
+/* ---------- sizing, the card ---------- */
+const sizeBars = new Map();      // ticker -> its daily closes, as /api/prices sent them
+let sizeAsk = 0;
+
+const sizeDay = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const sizePct = (n) => n.toFixed(1) + "%";
+/* A typed percentage, or null. */
+function sizeNumber(text) {
+  const n = parseFloat(String(text).replace(",", ".").replace("%", ""));
+  return n > 0 && n <= 100 ? n : null;
+}
+
+/* The companies the risk is shared between: what is held or has a target, and the one picked. */
+const sizeSet = (t) => computed().rows.filter(r => !r.parked && r.priced && (r.v > 0 || r.target > 0 || r.t === t));
+
+async function loadSizing() {
+  const t = $("size-pick").value, ask = ++sizeAsk, missing = t ? sizeSet(t).map(r => r.t).filter(x => !sizeBars.has(x)) : [];
+  if (missing.length) {
+    $("size-out").innerHTML = '<p class="viz-note">Reading the daily prices…</p>';
+    await Promise.all(missing.map(async (x) => {
+      try { sizeBars.set(x, (await api("/api/prices?ticker=" + encodeURIComponent(x))).bars); } catch (e) { /* asked for again next time */ }
+    }));
+  }
+  if (ask === sizeAsk) drawSizing();
+}
+
+function drawSizing() {
+  const pick = $("size-pick"), names = POSITIONS.filter(p => !p.parked).map(p => p.t).sort(), key = names.join();
+  if (pick.dataset.key !== key) {
+    const was = pick.value;
+    pick.dataset.key = key;
+    pick.innerHTML = '<option value="">Choose…</option>' + names.map(t => `<option>${esc(t)}</option>`).join("");
+    pick.value = names.includes(was) ? was : "";
+  }
+  const t = pick.value, out = $("size-out");
+  if (!t) { out.innerHTML = '<p class="viz-note">Choose a company to see how large it may be, and why.</p>'; return; }
+  const p = POSITIONS.find(x => x.t === t), set = sizeSet(t);
+  if (!set.some(r => r.t === t)) { out.innerHTML = '<p class="viz-note">' + esc(t) + " has no price yet.</p>"; return; }
+  if (set.some(r => !sizeBars.has(r.t))) return;                     // still on its way: loadSizing() draws again
+  const loss = sizeNumber($("size-loss").value), typed = $("size-drop").value.trim(), drop = sizeNumber(typed);
+  if (!loss || (typed && !drop)) { out.innerHTML = '<p class="viz-note">Both limits are percentages between 0 and 100.</p>'; return; }
+  const enough = (r) => sizeBars.get(r.t).length >= SIZE_DAYS, short = set.filter(r => !enough(r)).map(r => r.t);
+  const s = short.includes(t) ? null : sizeCompany(set.filter(enough).map(r => ({ t: r.t, v: r.v, bars: sizeBars.get(r.t) })), t, loss, drop);
+  if (!s) { out.innerHTML = '<p class="viz-note">Not enough daily prices of ' + esc(t) + " to work this out.</p>"; return; }
+
+  $("size-drop").placeholder = s.worst.drop.toFixed(1);
+  const name = esc(t), near = Math.abs(s.weight - s.now) < .05;
+  const why = [
+    ["loss", "Loss limit", s.byLoss, `You accept losing ${sizePct(loss)} of the portfolio on one company. ` +
+      (drop ? `You assume ${name} can fall ${sizePct(drop)}; its worst fall in these prices was ${sizePct(s.worst.drop)}. ` : `${name}'s worst fall since ${sizeDay(s.since)} was ${sizePct(s.worst.drop)}, from ${sizeDay(s.worst.from)} to ${sizeDay(s.worst.to)}. `) +
+      `${sizePct(loss)} ÷ ${sizePct(s.fallBy)} = ${sizePct(s.byLoss)}.`],
+    ["risk", "Equal risk", s.byRisk, s.n < 2 ? "There is no other company to share the risk with, so this limit does not hold it back."
+      : `${name} typically moves ${sizePct(s.month)} in a month, your other companies ${sizePct(s.monthRest)} on average. Its correlation with the rest of the portfolio is ${s.corr.toFixed(2)} ` +
+        `(1 is moving as one, 0 is no link). With all ${s.n} companies sized this way, each would cause 1/${s.n} of the portfolio's swings.`],
+  ];
+  out.innerHTML = `<div class="size-top"><div><div class="bl">${name}, at most</div><div class="size-big num">${sizePct(s.weight)}</div></div>` +
+    `<p>${s.decides === "loss" ? "The loss limit" : "Equal risk"} is the lower of the two, so it decides. ` +
+    (near ? "That is where the company is today." : s.move > 0 ? `Today it is ${sizePct(s.now)}, ${(s.weight - s.now).toFixed(1)} pp under the ceiling. That is room, not a reason to buy.`
+      : `Today it is ${sizePct(s.now)}, ${(s.now - s.weight).toFixed(1)} pp over. Coming down to it means selling about ${shares(-s.move / p.price)} shares (${money(-s.move)}) and moving the money into the other companies.`) +
+    ` Your target is ${sizePct(p.target)}.</p><button type="button" class="btn" id="size-use">Use ${sizePct(s.weight)} as the target</button></div>` +
+    '<ol class="size-why">' + why.map(([k, h, w, text]) => `<li${k === s.decides ? ' class="on"' : ""}><b>${h}<span class="num">${sizePct(w)}</span></b><p>${text}</p></li>`).join("") + "</ol>" +
+    `<table class="size-table"><thead><tr><th></th><th>Today, ${sizePct(s.now)}</th><th>At ${sizePct(s.weight)}</th></tr></thead><tbody>` +
+    `<tr><td>Lost if ${name} alone falls ${sizePct(s.fallBy)}</td><td>${sizePct(s.lossNow)}</td><td>${sizePct(s.lossThen)}</td></tr>` +
+    `<tr><td>Worst fall of the whole portfolio since ${sizeDay(s.from)}, had it held these weights</td><td>${sizePct(s.fallNow)}</td><td>${sizePct(s.fallThen)}</td></tr></tbody></table>` +
+    `<p class="viz-note">The prices start on ${sizeDay(s.since)}; if you know of a deeper fall before that, type it above.` +
+    (short.length ? " Left out for too few prices: " + short.map(esc).join(", ") + "." : "") +
+    " This is arithmetic on past prices and on the loss you chose. It does not know whether the company is good or its price fair, and it is not advice.</p>";
+}
+
 if (typeof document !== "undefined") {
+  try { $("size-loss").value = sizeNumber(localStorage.getItem("sizeLoss")) || 8; } catch (e) { /* the default in the page */ }
+  $("size-pick").addEventListener("change", () => { $("size-drop").value = ""; $("size-drop").placeholder = "worst seen"; loadSizing(); });
+  $("size-loss").addEventListener("input", (e) => {
+    if (sizeNumber(e.target.value)) try { localStorage.setItem("sizeLoss", sizeNumber(e.target.value)); } catch (err) { /* only for this visit */ }
+    loadSizing();
+  });
+  $("size-drop").addEventListener("input", loadSizing);
+  $("size-out").addEventListener("click", (e) => {
+    const p = e.target.id === "size-use" && POSITIONS.find(x => x.t === $("size-pick").value);
+    if (!p) return;
+    p.target = parseFloat(e.target.textContent.replace("Use ", ""));
+    balanceAround(p);
+    render({ keepInputs: true });
+    queueSave();
+  });
+
   document.querySelectorAll(".reb-view").forEach(g => g.addEventListener("click", (e) => {
     if (!e.target.dataset.v) return;
     rebView = e.target.dataset.v;
@@ -204,4 +367,4 @@ if (typeof document !== "undefined") {
   document.addEventListener("pointercancel", () => drop(false));
 }
 
-if (typeof module !== "undefined") module.exports = { onTarget, noSaleAmount, sliderTop, sliceRadius, slicePath, RING };
+if (typeof module !== "undefined") module.exports = { onTarget, noSaleAmount, sliderTop, sliceRadius, slicePath, RING, worstDrop, covariance, equalRisk, sizeCompany };

@@ -263,6 +263,7 @@ normal data folder, so they are still there after the demo is gone.
 | sell | **Sell…** — shows realised profit on that sale before you confirm |
 | set target weights | **Rebalance** tab — drag the marker or type the number; the other weights adjust to 100%, a pinned one stays |
 | see what to buy for a given amount | **Rebalance** → *New money*, typed or on the slider; the plan follows |
+| work out how large one company may be | **Rebalance**, at the bottom — pick it and the loss you accept; the card shows the ceiling and the reasons |
 | see which companies carry the portfolio | **Holdings** — the map, by value or by profit |
 | see when a company was above or below your price | **Holdings** — the cards; point at one to read the same day on all |
 | switch / add / remove a portfolio | portfolio name in the top left |
@@ -447,7 +448,7 @@ and `~/Desktop`). macOS may ask once to allow access to the folder; allow it.
 | `app/static/app.js` | UI logic: weights, drift, table, rebalance arithmetic, transaction ledger, Buy and Sell |
 | `app/static/visuals.js`, `visuals.css` | shared by the charts: animation, colours, the weight track, treemap layout, price against average |
 | `app/static/holdings.js` | Holdings tab: the map and the price cards |
-| `app/static/rebalance.js` | Rebalance tab: tracks, new-money slider, circle |
+| `app/static/rebalance.js` | Rebalance tab: tracks, new-money slider, circle, the ceiling for one company |
 | `app/static/company.js` | Company tab: position, company profile, transcript reader |
 | `app/static/performance.js` | Performance tab: three SVG line charts drawn from `/api/history` |
 | `scripts/make-desktop-shortcut.sh` | build `~/Applications/Portfolio.app` (macOS) |
