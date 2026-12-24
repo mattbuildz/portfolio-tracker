@@ -263,7 +263,7 @@ normal data folder, so they are still there after the demo is gone.
 | sell | **Sell…** — shows realised profit on that sale before you confirm |
 | set target weights | **Rebalance** tab — drag the marker or type the number; the other weights adjust to 100%, a pinned one stays |
 | see what to buy for a given amount | **Rebalance** → *New money*, typed or on the slider; the plan follows |
-| work out how large one company may be | **Rebalance**, at the bottom — pick it and the loss you accept; the card shows the ceiling and the reasons |
+| work out how large one company may be | **Rebalance**, at the bottom — pick it and the loss you accept; the card shows the ceiling, the reasons and where you are today on a chart |
 | see which companies carry the portfolio | **Holdings** — the map, by value or by profit |
 | see when a company was above or below your price | **Holdings** — the cards; point at one to read the same day on all |
 | switch / add / remove a portfolio | portfolio name in the top left |

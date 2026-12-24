@@ -250,7 +250,10 @@ function renderReturns() {
   const r = scoped[returnPeriod] || scoped.max;
   const sel = $("return-period");
   if (sel.value !== returnPeriod) sel.value = returnPeriod;
-  const setSub = (id, text) => { $(id).textContent = text; };
+  // A line break is allowed after a minus and inside a date, so those are held together.
+  const setSub = (id, text) => {
+    $(id).innerHTML = esc(text).replace(/[−+]\$?\d[\d,.]*%?|\d{4}-\d\d-\d\d/g, '<span class="nb">$&</span>');
+  };
 
   const tone = (el, n) => {
     el.classList.toggle("gain", n !== null && n >= 0);

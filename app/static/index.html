@@ -18,7 +18,7 @@
     --ink: #15181C;      /* headline figures, card titles */
     --body: #3A4048;     /* table cells, prose */
     --muted: #5E6671;    /* labels, secondary line of a stacked pair */
-    --faint: #7C8591;    /* timestamps, disabled */
+    --faint: #636B76;    /* timestamps, disabled */
 
     --line: #D5D9DE;
     --line-soft: #E7EAED;
@@ -41,7 +41,7 @@
             "Helvetica Neue", Arial, sans-serif;
     --head: "Space Grotesk", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-    --rail: 74px;
+    --rail: 86px;
   }
   * { box-sizing: border-box; }
   html { background: var(--bg); }
@@ -292,7 +292,8 @@
     opacity: 0; transition: opacity .12s ease;
   }
   .help-tip[data-on="1"] { opacity: 1; }
-  .help:hover, .help:focus-visible { color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); outline: none; }
+  .help:hover, .help:focus-visible { color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  .help:focus-visible { border-radius: 50%; }
   .returns .kpi-label { flex-wrap: wrap; row-gap: 8px; }
   .returns .kpi-label > span:first-child { white-space: nowrap; }
   /* the longest option sets a select's natural width: let it shrink to the card */
@@ -419,7 +420,8 @@
   .legend-tgt { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); min-width: 46px; text-align: right; }
 
   /* ---------- tables ---------- */
-  .table-scroll { overflow-x: auto; }
+  /* relative: the .sr-only labels inside are absolute, and would otherwise widen the page */
+  .table-scroll { position: relative; overflow-x: auto; }
   table.positions { width: 100%; min-width: 820px; border-collapse: collapse; font-size: 13px; }
   .positions th {
     font-size: 11.5px; font-weight: 600; color: var(--muted);
@@ -683,7 +685,7 @@
       <button type="button" id="nav-back" title="Back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <button type="button" id="nav-fwd" title="Forward" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
-    <div class="wordmark"><span class="wm-mark" aria-hidden="true"></span>Portfolio Tracker</div>
+    <div class="wordmark"><span class="wm-mark" aria-hidden="true"></span><span>Portfolio Tracker</span></div>
     <div class="switcher">
       <button type="button" class="pf-switch" id="pf-button" aria-haspopup="listbox" aria-expanded="false">
         <span id="pf-name">Portfolio</span><span class="caret" aria-hidden="true">▾</span>

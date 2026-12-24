@@ -11,7 +11,7 @@
 .nw-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .nw-controls .btn { white-space: nowrap; }
 
-.nw-seg { display: inline-flex; gap: 2px; background: var(--sunken); border-radius: var(--radius-sm); padding: 2px; }
+.nw-seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 2px; background: var(--sunken); border-radius: var(--radius-sm); padding: 2px; }
 .nw-seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 4px; }
 .nw-seg button:hover { color: var(--ink); }
 .nw-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }

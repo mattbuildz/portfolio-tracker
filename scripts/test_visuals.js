@@ -102,10 +102,24 @@ let z = R.sizeCompany(book, "AAA", 8, 80);
 near(z.byLoss, 10); near(z.weight, 10); assert.strictEqual(z.decides, "loss");
 near(z.now, 50); near(z.move, -400); near(z.lossNow, 40); near(z.lossThen, 8);
 z = R.sizeCompany(book, "AAA", 50, 60);
-assert.strictEqual(z.decides, "risk"); near(z.byRisk, 20, .5); near(z.weight, z.byRisk, .1); assert.ok(z.fallThen < z.fallNow);
+assert.strictEqual(z.decides, "risk"); near(z.byRisk, 20, .5); near(z.lossTop, 12, .3); near(z.weight, z.byRisk, .1); assert.ok(z.fallThen < z.fallNow);
+near(R.sizeCompany(book, "AAA", z.lossTop - .1, 60).byLoss, z.byRisk, .2);          // where the loss limit stops deciding
+assert.strictEqual(R.sizeCompany(book, "AAA", z.lossTop - .1, 60).decides, "loss");
 near(R.sizeCompany(book, "AAA", 8, null).fallBy, R.worstDrop(wild).drop);          // nothing typed: the worst fall seen
 near(R.sizeCompany([book[0], { ...book[1], v: 0 }], "BBB", 8, 50).now, 0);         // a company not bought yet
 z = R.sizeCompany([book[0]], "AAA", 8, 40);                                        // the only company
 near(z.byRisk, 100); near(z.weight, 20); assert.strictEqual(z.corr, null);
 assert.strictEqual(R.sizeCompany([{ t: "AAA", v: 1, bars: wild.slice(0, 50) }], "AAA", 8, 40), null);
+/* The sizing charts: every number drawn is a number, inside the drawing, whatever is typed. */
+for (const [loss, drop] of [[8, 80], [50, 60], [1, 10], [100, 100], [.5, 100], [100, 1]]) for (const rows of [book, [book[0]]]) for (const W of [280, 520]) {
+  const c = { ...R.sizeCompany(rows, "AAA", loss, drop), t: "AAA", loss };
+  for (const chart of [R.sizeAxis, R.sizeBarsChart, R.sizeMap]) {
+    const svg = chart(c, W), H = +svg.match(/viewBox="0 0 \d+ (\d+)"/)[1];
+    assert.ok(!/NaN|undefined|Infinity/.test(svg));
+    for (const [, k, q] of svg.matchAll(/ (c?[xy][12]?|width)="([^"]+)"/g)) assert.ok(+q >= 0 && +q <= (k.includes("y") ? H : W), k + " " + q);
+    for (const [, list] of svg.matchAll(/points="([^"]+)"/g)) for (const q of list.split(" ")) { const [x, y] = q.split(",").map(Number); assert.ok(x >= 0 && x <= W && y >= 0 && y <= H, q); }
+  }
+}
+assert.ok(R.sizeAxis({ ...R.sizeCompany(book, "AAA", 8, 80), t: "AAA", loss: 8 }, 520).includes("Loss limit 10.0% = ceiling"));
+assert.ok(R.sizeMap({ ...R.sizeCompany(book, "AAA", 8, 80), t: "AAA", loss: 8 }, 520).includes("today 50.0%, 40.0 pp over"));
 console.log("ok");

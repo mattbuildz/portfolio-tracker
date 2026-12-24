@@ -135,7 +135,7 @@
   border: 1px solid var(--faint, #B5B5C3); border-radius: var(--radius, 12px);
   background: var(--card, #fff);
 }
-.analyst .a-form:focus-within { border-color: var(--blue, #3699FF); }
+.analyst .a-form:focus-within { border-color: var(--blue, #3699FF); box-shadow: 0 0 0 1px var(--blue, #3699FF); }
 .analyst textarea {
   display: block; width: 100%; box-sizing: border-box; border: 0; resize: none; outline: 0;
   font: inherit; font-size: 14.5px; line-height: 1.45; background: transparent; color: var(--ink, #181C32);
@@ -201,6 +201,7 @@
 /* ---------- size: drag edge and full screen ---------- */
 .analyst .a-grip { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
 .analyst .a-grip:hover, .analyst .a-grip:focus-visible, .analyst.sizing .a-grip { background: var(--blue, #3699FF); opacity: .45; outline: 0; }
+.analyst .a-grip:focus-visible { opacity: 1; }
 .analyst.sizing { user-select: none; transition: none; }
 .analyst.full { border-left: 0; }
 .analyst.full .a-grip { display: none; }
