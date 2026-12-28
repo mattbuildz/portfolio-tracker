@@ -64,8 +64,9 @@ and realised profit are not in the file — they are recomputed from that list e
 open the app. That is why you no longer enter average price by hand: only a buy, a sell, or
 a split changes it.
 
-The **Transactions** tab is that list. Each row can be struck out with “×” — everything after
-it is recalculated from scratch. That is how you undo mistakes.
+The **Trades** tab is that list. Each row can be struck out with “×” — everything after
+it is recalculated from scratch. **Undo last change** at the top of the tab takes back the last
+thing recorded, removed, imported or typed since the app was started.
 
 Three things follow from the arithmetic, not from any special decision in the code:
 
@@ -76,33 +77,39 @@ Three things follow from the arithmetic, not from any special decision in the co
 - **Commission is counted separately, outside average price** — because in the XTB statement
   the share price is what XTB reports, and the average must match that.
 
-The **Record transaction…** button under the list is for what **Buy…** and **Sell…** are not
+The **Record transaction…** button at the top is for what **Buy…** and **Sell…** are not
 for: a transaction from before you started logging, and splits. A transaction with an earlier
 date is inserted into the middle of history and everything after it is recomputed.
 
+**Click a trade** to compare its day with today: price, market value, P/S, P/E, revenue growth and
+gross margin. The figures of that day come only from SEC filings made on or before it. You can
+also type a target price and why you made the trade; the upside is counted from that target and
+from nothing else. A company that files no quarterly reports with the SEC shows only price and
+target.
+
 ## Sorting and expanding
 
-**Every column header sorts** — in Overview, Transactions and Watchlist. First click sorts
+**Every column header sorts** — in the tables on Overview and Trades. First click sorts
 from highest value (for text, A first), second click reverses, **third click restores the
 original order**. That third click matters: the Overview table’s default order is by drift —
 why you opened it. A row with no quote always sits at the bottom — missing is not the same as
 small.
 
-**Click a company in Overview to expand its transactions** — oldest first, with position
+**Open a company on Overview to see its transactions** — oldest first, with position
 state after each one in the last two columns. You see how average price builds — from the
 first buy to what you have today. The last row always matches the collapsed row — same ledger
 replay, not a separate calculation.
 
 ## Profit, return and CAGR
 
-Under the four KPI cards there is a second row:
+Each of these is a tile on **Overview**:
 
 - **Overall profit** — realised plus unrealised plus income. What the portfolio is worth today
   (open positions at the latest prices) plus the money sales took out plus the dividends and
-  interest it paid (net of tax), minus everything you paid for buys. The parts are on the cards
-  above it and in its subtitle, so the sum never hides them. Income comes from the *Cash
+  interest it paid (net of tax), minus everything you paid for buys. The parts are drawn and
+  written on the tile, so the sum never hides them. Income comes from the *Cash
   operations* sheet of an XTB statement: import it like any other (`scripts/import-xtb.py`,
-  or the import in the app) and it shows in Transactions as `INCOME` rows.
+  or the import in the app) and it shows on Trades as `INCOME` rows.
 - **Total return** — overall profit divided by everything you paid for buys, over the period
   chosen in the menu on that card: *since first purchase*, or the last 1, 3 or 5 years.
 - **CAGR** — the same result as a yearly rate. The menu on that card picks how:
@@ -146,8 +153,40 @@ Hover the **?** next to any card for a one-line definition.
   the yearly rate; yours is the XIRR of the CAGR card without the bond. The lines themselves show
   the return over the whole stretch, not per year, and jump about in the first weeks, when little
   money was in. An index that could not have paid out what you took from your portfolio stops there.
+- **On the money paid in** — the plainest figure: profit over the money you had paid in by each day,
+  next to the same payments in each index. It ignores time, so a large payment pulls it towards zero.
+- **Ahead of the risk** — your time-weighted line over each index *at your risk* (see below). Zero is
+  what the risk alone would have paid; above it, the picks added something. It needs 60 trading days.
 
-The S&P 500 and NASDAQ 100 are price indices: their dividends are missing in both views.
+The S&P 500 and NASDAQ 100 are price indices: their dividends are missing in every view.
+
+**Return for the risk.** The card under that chart asks whether the return was worth the swings. Its
+menu picks the index, SMH by default. The table puts one result three ways, for you, for the index, and
+for *the index at your risk*, the first two with your payments on your days:
+
+- **On the money paid in** — profit over the most you ever had paid in. Money from a sale that went
+  into the next buy counts once; *Total return* on Overview divides by every buy, so it is lower.
+- **A year, by payment dates (XIRR)** — picks and timing together, as a yearly rate.
+- **The picks alone (TWR)** — since the first purchase, as if payments had not mattered.
+- **SMH at your risk** — the bar to beat: the index and cash, mixed so that they swing with the index
+  as much as you did. A past beta of 0.8 is 80% in SMH and 20% in cash; 1.3 is 130% in SMH, 30% of
+  the money borrowed. It is also the dashed line on the chart above. It needs 60 trading days.
+
+Below it, the risk itself:
+
+- **Beta today** — how far what you hold now moves when the index moves 1%. Each company has its own
+  beta from up to two years of its daily closes, whether or not you held it then, and yours is their
+  average by weight. The table under the tiles shows every company and what it adds. The smaller
+  figure is the beta of what you really held since the first purchase, sold companies included.
+- **Alpha** — what you earned a year beyond what that past beta and the risk-free rate explain, with
+  the range it most likely lies in (two standard errors each way). It turns green or red only when
+  zero is outside that range. It needs your own history: run backwards on today's companies it would
+  only reward having picked past winners.
+- **If SMH returns … % a year** — type a return and read what your portfolio should make at today's
+  beta: the risk-free rate, plus beta times what the index makes above it.
+
+The risk-free rate is taken as 4% a year (`RISK_FREE` in `app/static/performance.js`). Beta sees only
+what moves with the index: one company falling on its own is a risk these figures do not price.
 
 ## Equities / With bonds
 
@@ -168,7 +207,7 @@ the browser.
 
 ## Import from XTB
 
-In the app: **Transactions → Import XTB statement…**, pick the .xlsx, and read the result it
+In the app: **Trades → Import XTB statement…**, pick the .xlsx, and read the result it
 shows. It only adds what is missing and refuses to write if the portfolio would not match XTB
 afterwards.
 
@@ -255,17 +294,19 @@ normal data folder, so they are still there after the demo is gone.
 
 | I want to | Where |
 |---|---|
-| enter a transaction (including an old one) or a split | **Transactions** tab → **Record transaction…** |
-| see history and undo a mistake | **Transactions** tab — “×” on the row |
+| enter a transaction (including an old one) or a split | **Trades** tab → **Record transaction…** |
+| see history and undo a mistake | **Trades** tab — “×” on the row, or **Undo last change** |
 | add a company and set its weight before you buy | **Add company…** — ticker, name and target weight |
-| rename or remove a company | **Overview** → expand its row → **Rename or remove…** |
+| rename or remove a company | **Overview** → open its tile or row → **Rename or remove…** |
+| see what a company cost when you bought it | **Trades** → click the trade |
 | buy more | **Buy…** — shows how average price will change before you confirm |
 | sell | **Sell…** — shows realised profit on that sale before you confirm |
 | set target weights | **Rebalance** tab — drag the marker or type the number; the other weights adjust to 100%, a pinned one stays |
 | see what to buy for a given amount | **Rebalance** → *New money*, typed or on the slider; the plan follows |
-| work out how large one company may be | **Rebalance**, at the bottom — pick it and the loss you accept; the card shows the ceiling, the reasons and where you are today on a chart |
+| work out how large one company may be | **Rebalance**, at the bottom — pick it and the loss you accept; it shows the ceiling, the reasons, what would change it and, folded, the formulas |
 | see which companies carry the portfolio | **Holdings** — the map, by value or by profit |
-| see when a company was above or below your price | **Holdings** — the cards; point at one to read the same day on all |
+| see when a company was above or below your price | **Holdings** → **Prices**; point at one to read the same day on all |
+| see which company made or lost the money, and when | **Holdings** — *How it got here, day by day* |
 | switch / add / remove a portfolio | portfolio name in the top left |
 | refresh quotes | **Fetch prices** (TWR and the charts follow at most once an hour) |
 | include or leave out the bond | **Equities / With bonds** in the top bar |
@@ -445,12 +486,17 @@ and `~/Desktop`). macOS may ask once to allow access to the folder; allow it.
 | `scripts/import-xtb.py` | import XTB statement |
 | `scripts/test_returns.py`, `scripts/test_import_xtb.py`, `scripts/test_history.py` | plain checks, run with `python3 scripts/<name>.py`; they print `ok` |
 | `app/static/index.html` | UI — structure and CSS |
-| `app/static/app.js` | UI logic: weights, drift, table, rebalance arithmetic, transaction ledger, Buy and Sell |
+| `app/static/app.js` | UI logic: state, tabs, weights, drift, rebalance arithmetic |
+| `app/static/motion.js`, `motion.css` | shared by the screens: movement, windows, hints; stands still under reduced motion |
+| `app/static/overview.js` | Overview tab: the tiles and the holdings table |
+| `app/static/trades.js` | Trades tab: ledger, price line, the trade window, recording, import, undo |
+| `app/valuation.py` | what a company cost on the day of a trade, from the filings known then |
+| `app/undo.py` | taking back the last change to the ledger |
 | `app/static/visuals.js`, `visuals.css` | shared by the charts: animation, colours, the weight track, treemap layout, price against average |
-| `app/static/holdings.js` | Holdings tab: the map and the price cards |
+| `app/static/holdings.js` | Holdings tab: map, bars and prices, and profit day by day |
 | `app/static/rebalance.js` | Rebalance tab: tracks, new-money slider, circle, the ceiling for one company |
 | `app/static/company.js` | Company tab: position, company profile, transcript reader |
-| `app/static/performance.js` | Performance tab: three SVG line charts drawn from `/api/history` |
+| `app/static/performance.js` | Performance tab: three SVG line charts drawn from `/api/history`, and beta and alpha against an index |
 | `scripts/make-desktop-shortcut.sh` | build `~/Applications/Portfolio.app` (macOS) |
 | `scripts/make-desktop-shortcut.bat` | Start Menu + Desktop launcher (Windows) |
 | `app/launcher.py` | auto-install of the launcher on first server start |

@@ -7,23 +7,29 @@ Opens <http://127.0.0.1:8777/> in your browser. Standard library only — no
 
 ## The screen
 
-It is prototype 0004, wired to real data — the same topbar, KPI row and
-stacked-pair table, in the same palette. The main tabs:
+The main tabs:
 
-- **Overview** — the holdings table, with the columns a broker shows: shares,
-  the average price you paid, the last price, current value, and profit against
-  that average price, plus weight and drift against your targets. An expanded
-  row lists the transactions behind the average and has **Rename or remove…**.
+- **Overview** — a tile each for value, profit, return, CAGR, weights and news;
+  one opens full width while the others shrink to a strip. Below, the holdings
+  as tiles or as a table: average price, last price, value, profit, weight and
+  drift. An opened company lists the transactions behind its average and has
+  **Rename or remove…**.
 - **Rebalance** — a track per company with its weight as a dot and its target as
   a marker you drag or type, and the plan, recomputed from real prices as you
-  move the marker or the new-money slider. Target edits are saved. The circle
-  below gives each company a slice as wide as its target with an area equal to
+  move the marker or the new-money slider. Target edits are saved. The circle,
+  one tile opened, gives each company a slice as wide as its target with an area equal to
   its weight. *On target* is 100% minus half the sum of all gaps between weight
-  and target.
-- **Holdings** — a treemap of the portfolio and a card per company with its
-  price against your average on every day you held it. Nothing is typed here.
-- **Transactions** — the ledger. Every buy, sell and split, newest first, with
-  what each sale realised. Striking a row recomputes everything after it.
+  and target. *How large may one company be?* gives every company a ceiling, the
+  lower of a loss limit and an equal share of the risk, with the reasons and the
+  formulas worked out on your numbers.
+- **Holdings** — one shape per company, shown as a treemap, as bars on one scale
+  or as its price against your average on every day you held it, now or on a past
+  day. Under it, the unrealised profit of each company in dollars at every close
+  and of all of them together. Nothing is typed here.
+- **Trades** — the ledger. Every buy, sell and split, newest first, with
+  what each sale realised, as a table or as marks on each company's price line.
+  Striking a row recomputes everything after it. Clicking one opens
+  [what the company cost on that day](#one-trade-then-and-now).
 
 A **Watchlist** tab appears when a research folder is configured — see
 [The watchlist](#the-watchlist). A **Company** tab appears once you open one
@@ -45,8 +51,7 @@ always equals its collapsed row. They are ordered by the fold's own sequence
 rather than by date: two trades share a date often enough, and ordering on the
 date alone would put a running total beside the wrong row.
 
-What the prototype could not show, because its data was hard-coded, is here:
-a position with no quote is marked, never valued at zero; a price that came
+A position with no quote is marked, never valued at zero; a price that came
 from a session close says so rather than claiming to be live.
 
 ## What happens when it starts
@@ -108,11 +113,31 @@ Transactions on the same day fold in the order they were entered. For a buy and
 a sell of one company on one day, the other order would produce a different
 realised profit.
 
+**Undo last change** takes back what was recorded, removed, imported or typed
+since the server started, newest first (`undo.py`). It puts back only the rows
+that change touched, with their ids and places, and refuses when the ledger was
+changed outside the app in the meantime. It is kept in memory, so a restart
+forgets it.
+
+### One trade, then and now
+
+A click on a trade compares its day with today: price, market value, P/S, P/E,
+revenue growth, gross margin, and the upside to a target price if you typed one.
+The app never estimates a target. `valuation.py` uses only SEC filings made on or
+before the day of the trade, with the numbers as they stood then, and links each
+one. A loss is said in words, because a negative P/E means nothing. When the price
+and the filings look to be on two sides of a split the ledger does not have, the
+window says so, and leaves the ratios out if it cannot tell which side.
+
+It is counted on the click, for one company, from the same saved filings the
+company page uses. Nothing runs at startup. Companies that file no 10-Q or 10-K
+get a sentence in place of the ratios.
+
 ### Migrating from the old file
 
 A file from before the ledger held only holdings. Each becomes one opening buy
 with **no date** — it is a starting balance, and stamping it with a day it did
-not happen on would be the app inventing history. The Transactions tab shows
+not happen on would be the app inventing history. The Trades tab shows
 these as `opening balance`. The old file is kept beside the new one as
 `portfolios.v1.json`, and the old realised total, which cannot be turned back
 into sales, is carried verbatim in `realised_opening`.
@@ -193,30 +218,30 @@ got for the ones that went — only the share count falls. The difference betwee
 the two prices is profit, and it is *realised*: locked in, and never changing
 again. The dialog shows all of it before you commit —
 
-    Receiving $750.00 for 3.0000 NVDA at $250.00.
-    Realised on this sale  +$450.00  (+150.00% against the $100.00 average)
-    Shares  7.0000 → 4.0000 · average price unchanged at $100.00
-    Realised total  +$350.00 → +$800.00
+    Receiving $750.00 for 3.0000 NVDA at $250.00. A sale does not move the average
+    price: the difference against it (+150.0%) becomes realised profit.
+    NVDA shares 7.0000 → 4.0000, average unchanged at $100.00
+    Realised total +$350.00 → +$800.00
 
 Sell the whole position and the row leaves the portfolio — but the realised
 profit it produced stays in the total, and the dialog says so before you do it.
 
-**Record transaction…** on the Transactions tab is for what the other two
+**Record transaction…** on the Trades tab is for what the other two
 dialogs are not: a trade from last year that was never entered, and splits,
 which are neither a buy nor a sell and have no price at all. A back-dated entry
-lands in the middle of the history and everything after it is recomputed — so
-that dialog says that rather than promising an average price the fold might
-contradict.
+lands in the middle of the history and everything after it is recomputed; the
+dialog says so, and the server folds the whole ledger with the new row in it to
+show where shares, average price and realised profit end up.
 
-Realised profit is reported on its own KPI card, beside unrealised profit and
-never inside it. The two parts stay apart on screen, and are kept apart in the file — the realised total is stored per
+Realised profit is reported on its own, beside unrealised profit and never
+inside it. The two parts stay apart on screen, and are kept apart in the file — the realised total is stored per
 portfolio, because once a position is closed there is no row left to compute it
 from — with one exception. Realised profit is now recomputed from the sales in
 the ledger like everything else; only a total carried over from a pre-ledger
 file is stored, because the sales behind it are gone.
 
-Below the KPI row, **Overall profit**, **Total return** and **CAGR** report the
-sum of realised, unrealised and income (dividends and interest, net of tax) on its own — see `returns.py` and `CONTEXT.md`. The **Equities / With bonds** switch above the KPI row rules all of it — value,
+On Overview, **Overall profit**, **Total return** and **CAGR** report the
+sum of realised, unrealised and income (dividends and interest, net of tax) on its own — see `returns.py` and `CONTEXT.md`. The **Equities / With bonds** switch in the top bar rules all of it — value,
 both profits, return, CAGR and the weights; drift stays equity-only.
 The period menu
 (since first purchase, 1, 3 or 5 years) is remembered in the browser. Holdings
@@ -234,12 +259,19 @@ was ever used.
 
 ## The company view
 
-Each holding's row has a button: **Profile** when that company has a profile,
-**View** otherwise. Either opens the **Company** tab for that one ticker, in
-three parts:
+Opening a company from any screen gives it the **Company** tab:
 
 - **Position** — price, weight against target, drift and profit, from the same
   replay as every other figure, and updated when prices move.
+- **Figures and one chart** — the price, what the profile charts and what the
+  company filed with the SEC, side by side. Press a figure and the chart turns
+  into its history; press a filed bar to see the filings behind it. **Refresh
+  from SEC** downloads the file again and says what is new.
+- **Tiles** — everything written about the company, one opened at a time. The
+  **Thesis** is a scale: what holds it on one side, on the other the conditions
+  that would end it. Pressing a condition tries it on the scale and saves
+  nothing. Next to a condition that names a filed figure stands what was filed
+  since the profile was written.
 - **Company profile** — shown only if `companies/<TICKER>.json` exists in the
   data folder (the demo ships `AVGO.json`, which is also the reference for the
   shape). The app only reads and displays it; it is written elsewhere, by hand
@@ -254,8 +286,7 @@ the header, opening its full analysis in a new browser tab, and its
 ### Report and Sources
 
 When a profile has an article (`report`) or lists its sources (`sources`), the company view gets
-tabs: **Overview** (the cards above), **Report** and **Sources**. A profile with neither looks as
-it always did.
+tabs for them next to **Overview** and **Financials**: **Report** and **Sources**. Each opens the tile of that name.
 
 - **Report** — the article: a short version first ("Gist", with its reading time), then sections
   under a table of contents, each a headline that states its point. A section can carry paragraphs,
@@ -280,17 +311,19 @@ counting and grouping live in `static/report.js` and are tested without a browse
 ## Supply chain
 
 The **Chain** screen shows who sells to whom around your companies (foundries,
-memory, networking, power, cloud). A switch at the top changes the view, and the
-company you picked stays picked:
+memory, networking, power, cloud). The same boxes and lines move between four
+layouts, and the company you picked stays picked:
 
-- **Company**: one company in the middle, its suppliers above, its customers
-  below and whom those sell to next, with rivals, partners and stakes at the
-  sides. Click any other company to put it in the middle, or find one by name or
-  ticker in the search box, which lists every company on the map, yours first. It
-  opens on the one of yours with the most relations.
-- **Whole chain**: every company on the map in rows, upstream to downstream. Click
-  one to colour its suppliers, customers, competitors and partners.
-- **Relations**: every relation in a table.
+- **Company**: one company in the middle, its suppliers on the left and its
+  customers on the right, with rivals, partners and stakes below. Click any other
+  company to put it in the middle, or find one by name or ticker. It opens on the
+  one of yours with the most relations.
+- **What if**, above the picture: how an event at that company (it spends more or
+  less, surprises, disappoints, cannot deliver) reaches others within two steps.
+  It says which way, never how much, because the map holds no amounts.
+- **Whole chain**: every company on the map in stages, upstream to downstream.
+- **Relations**: every relation in a list you can filter and sort, with its
+  source. **How are two connected?** finds the way between any two companies.
 
 Every relation shows a status: **Confirmed** has at least one named source with a
 link and a short quote; **Guess** is an inference and says why. "Confirmed only"
@@ -391,9 +424,13 @@ One JSON file, `data/portfolios.json`, holding the transaction ledger and the
 policy that cannot be derived from it: each company's target weight and display
 name. No position is stored.
 
-What leaves the machine: ticker symbols, sent to the price source; and, only
-when you fetch a transcript, a ticker, a quarter and your API key, sent to
-Alpha Vantage. No amount, share count or price paid is sent anywhere.
+What leaves the machine: ticker symbols, sent to the price source; a company's SEC
+number, sent to SEC EDGAR for its filings; tickers and company names, sent to the
+news sources when you refresh news (and to Claude's web search for a company those
+sources do not cover); headlines, articles and your written theses,
+sent to Claude when you sort, weigh or analyze them, and what you ask the Analyst;
+and, only when you fetch a transcript, a ticker, a quarter and your API key, sent
+to Alpha Vantage. No amount, share count or price paid is sent anywhere.
 
 The server listens on 127.0.0.1 only and refuses POST requests from other
 origins, so another web page open in the same browser cannot write to the
@@ -444,6 +481,29 @@ Change the window, or switch it off, with an environment variable:
 To stop it now rather than in half an hour (macOS / Linux):
 
     pkill -f app/server.py
+
+## The weekly analysis and the report
+
+**Analyze with Claude** makes one call per company. It reads up to 12,000 characters of each chosen article (less when a
+company has more than 20) next to the thesis with its pillars, what must hold, the risks and what would break it, and
+gives: what happened and what it means for the business and the thesis, each event marked confirmed, reported, opinion
+or headline only; every pillar of the thesis; what speaks against the verdict; key figures; what the sources do not say;
+what to check next. An event without a source is dropped. Verdicts written before this format are made again on the
+next Analyze, if the company still has events from the last 7 days.
+
+**Write report** makes one more call, for the part that ties the companies together. The app then adds a full chapter
+on every company from its analysis, without another call.
+
+## Companies the news sources do not cover
+
+Finnhub's free plan and the SEC cover companies listed in the US. A company that files nothing with the SEC and for
+which Finnhub returned nothing (Samsung, listed in Korea) is searched for by Claude when you press **Refresh news**:
+web search only, one call per company, at most 6 companies per refresh, and not again within 12 hours. It uses your
+subscription limit. Only the name, the ticker and the dates are sent.
+
+Claude only names addresses. The app opens each page itself and keeps the article when the page holds that story and
+carries its own publication date from the last 7 days; the rest is left out and counted in the row
+of sources under the four steps in Events. `PORTFOLIO_NEWS_FIND_MODEL` chooses the model here too.
 
 ## Texts the links do not give
 

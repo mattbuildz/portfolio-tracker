@@ -45,6 +45,21 @@ assert.deepStrictEqual(n.newsSourceStates({}, true).map((s) => s.state), ["never
 assert.strictEqual(n.newsSourceStates({}, false)[0].state, "off");
 assert.ok(n.newsSourceStates({}, false)[0].text.includes("FINNHUB_API_KEY"));
 
+// Claude's search shows only when it ran, with what it found and what it left out.
+const searched = (s) => n.newsSourceStates({ search: s }, true)[2];
+assert.strictEqual(n.newsSourceStates({}, true).length, 2);
+assert.deepStrictEqual(searched({ ok: true, count: 1, companies: ["SAMSUNG"], failed: [], waiting: [], left_out: 3 }),
+  { name: "search", label: "Claude's search", state: "ok", text: "1 article for SAMSUNG; 3 left out: the page did not open or its date did not fit" });
+assert.strictEqual(searched({ ok: true, count: 0, companies: ["SAMSUNG"], failed: ["XY"], error: "timeout", waiting: ["ZZ"], left_out: 0 }).text,
+  "0 articles for SAMSUNG; failed for XY (timeout); next refresh: ZZ");
+assert.strictEqual(searched({ ok: false, count: 0, companies: [], failed: ["SAMSUNG"], error: "Not signed in." }).state, "failed");
+
+// The labels of the long analysis, and the shortcuts of a long report.
+assert.deepStrictEqual([n.newsCertainty("confirmed").label, n.newsCertainty("headline").label, n.newsCertainty("x").label], ["Confirmed", "Headline only", "Reported"]);
+assert.deepStrictEqual([n.newsPillar("weaker").tone, n.newsPillar(undefined).label], ["neg", "Not in the news"]);
+assert.deepStrictEqual(n.newsReportCompanies("### Eksport\n## Spółki po kolei\n\n### NVDA — teza słabsza\ntext\n### BRK.B — bez zmian"), ["NVDA", "BRK.B"]);
+assert.deepStrictEqual(n.newsReportCompanies(""), []);
+
 // The counts line and the empty-state sentences.
 assert.strictEqual(n.newsCountsLine({ important: 5, skipped: 4, pending: 0 }), "5 important, 4 skipped");
 assert.strictEqual(n.newsCountsLine({ important: 0, skipped: 0, pending: 12 }), "0 important, 0 skipped, 12 not sorted yet");
@@ -182,3 +197,30 @@ assert.ok(n.newsGates(P({ todo: 0, week_todo: 0 }, { todo: 0 })).analyzeOpen && 
 
   console.log("test_news.js (review fixes): ok");
 })().catch((err) => { console.error(err); process.exit(1); });
+
+// ---- the tiles ----
+// Close to breaking the thesis comes first, then a verdict that changed something, then a quiet one, then no verdict.
+const verdict = (v, close) => ({ verdict: v, breaks_thesis: { close: !!close } });
+const ranks = [n.newsTileRank(verdict("unchanged", true), 0), n.newsTileRank(verdict("weaker"), 0), n.newsTileRank(verdict("thesis_stronger"), 3), n.newsTileRank(verdict("unclear"), 3), n.newsTileRank(verdict("unchanged"), 9),
+  n.newsTileRank(undefined, 40), n.newsTileRank(undefined, 1), n.newsTileRank(undefined, 0, 5), n.newsTileRank(undefined, 0)];
+assert.deepStrictEqual(ranks, ranks.slice().sort((a, b) => b - a)); assert.strictEqual(new Set(ranks).size, ranks.length);
+// Tile widths always fill their rows of 12.
+for (let k = 1; k < 30; k++) {
+  const spans = n.newsSpans(k); let row = 0;
+  assert.strictEqual(spans.length, k);
+  spans.forEach((s) => { row += s; assert.ok(row <= 12, k + ": " + spans); if (row === 12) row = 0; });
+  assert.strictEqual(row, 0, k + ": " + spans);
+}
+// A tile's few headlines: what waits is shown, but never instead of the important ones; the skipped fill what is left.
+const ids = (p, i, s, room) => n.newsPick(Array(p).fill("p"), Array(i).fill("i"), Array(s).fill("s"), room).join("");
+assert.strictEqual(ids(1, 2, 9, 5), "piiss"); assert.strictEqual(ids(30, 9, 0, 5), "ppiii"); assert.strictEqual(ids(30, 0, 9, 5), "ppppp");
+assert.strictEqual(ids(0, 1, 1, 5), "is"); assert.strictEqual(ids(1, 3, 2, 5), "piiiss", "one over the room is shown, not counted");
+// What stands in for a verdict that is not there yet.
+const co = (o) => n.newsCompanyState(Object.assign({ events: [], pending: 0, important: 0, skipped: 0, busy: "" }, o));
+assert.strictEqual(co({ events: [{ selected: true }] }), "Waiting for Analyze."); assert.ok(co({ events: [{ selected: true }], busy: "analyze" }).includes("reading"));
+assert.strictEqual(co({ events: [{ selected: false }] }), "No verdict: no event goes on."); assert.strictEqual(co({ pending: 2 }), "Nothing is sorted yet.");
+assert.strictEqual(co({ important: 1, pending: 2 }), "Nothing is weighed yet."); assert.ok(co({ skipped: 3 }).includes("skipped")); assert.strictEqual(co({}), "No news yet.");
+// The first points of a report, as plain text.
+assert.deepStrictEqual(n.newsReportGist("## Najważniejsze\n- **AVGO**: rekord [1][2].\n* MU czeka [3, 4]\n1. Trzeci\n- Czwarty\n\n## Dalej\n- x"), ["AVGO: rekord.", "MU czeka", "Trzeci"]);
+assert.deepStrictEqual(n.newsReportGist("# T\n\nJedno zdanie.\n## B\nInne"), ["Jedno zdanie."]); assert.deepStrictEqual(n.newsReportGist(null), []);
+console.log("test_news.js (tiles): ok");

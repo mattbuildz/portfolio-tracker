@@ -302,6 +302,14 @@ def merge(existing: list[dict], transactions: list[dict]) -> tuple[list[dict], l
     return fresh, adopted
 
 
+def keep_words(old: list[dict], fresh: list[dict]) -> None:
+    """With --replace the rows are written anew. The target price and the reason
+    typed on them exist nowhere else, so they move to the row of the same trade."""
+    words = {_key(t): {k: t[k] for k in ("target", "why") if t.get(k)} for t in old if t.get("note")}
+    for t in fresh:
+        t.update(words.get(_key(t), {}))
+
+
 def disagreements(ledger: list[dict], broker: dict) -> list[str]:
     """Companies whose share count in the finished ledger is not what XTB holds.
 
@@ -368,6 +376,8 @@ def main() -> int:
 
     existing = [] if args.replace else list(target.get("transactions") or [])
     fresh, adopted = merge(existing, transactions)
+    if args.replace:
+        keep_words(target.get("transactions") or [], fresh)
     off = disagreements(existing + fresh, broker)
     if off:
         print("\nNothing imported: the portfolio would not match XTB afterwards.\n  "

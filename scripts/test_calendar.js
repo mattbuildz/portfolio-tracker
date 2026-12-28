@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("assert");
 const path = require("path");
-const { calendarRows, calendarRange, calendarShift } = require(path.join(__dirname, "..", "app", "static", "calendar.js"));
+const { calendarRows, calendarRange, calendarShift, calendarWeeks } = require(path.join(__dirname, "..", "app", "static", "calendar.js"));
 
 const companies = [
   { ticker: "LATE", earnings: { next: "2027-02-04", confirmed: false } },
@@ -20,6 +20,8 @@ assert.deepStrictEqual(rows.map(r => r.ticker), ["PAST", "SOON", "LATE"]);
 assert.deepStrictEqual(rows.map(r => r.days), [-4, 19, 75]);
 // No date, or a date that is not YYYY-MM-DD, is counted, not shown.
 assert.deepStrictEqual(undated.map(c => c.ticker), ["NONE", "BAD"]);
+// A day the calendar does not have is no date either.
+assert.deepStrictEqual(calendarRows([{ ticker: "X", earnings: { next: "2027-02-31" } }], "2026-11-21").undated.length, 1);
 // Across the March clock change a day is still a day.
 assert.strictEqual(calendarRows([{ ticker: "X", earnings: { next: "2027-04-01" } }], "2027-03-20").rows[0].days, 12);
 
@@ -42,5 +44,15 @@ assert.strictEqual(calendarShift("week", "2026-12-01", -1, "2026-12-01"), "2026-
 assert.strictEqual(calendarShift("month", "2026-01-31", 1, "2026-12-01"), "2026-02-01");   // no 31 Jan -> 3 Mar overflow
 assert.strictEqual(calendarShift("month", "2026-11-01", 1, "2026-12-09"), "2026-12-09");
 assert.strictEqual(calendarShift("month", "2026-01-15", -1, "2026-12-01"), "2025-12-01");
+
+// Weeks as columns: every week from the first report to the last, this week always among them.
+const on = (...dates) => calendarRows(dates.map((next, i) => ({ ticker: "T" + i, earnings: { next } })), "2026-12-02").rows;
+const weeks = calendarWeeks(on("2026-12-16", "2026-12-18"), "2026-12-02");
+assert.deepStrictEqual(weeks.map(w => [w.week, w.now, w.list.length]), [["2026-11-30", true, 0], ["2026-12-07", false, 0], ["2026-12-14", false, 2]]);
+assert.strictEqual(calendarWeeks(on("2026-11-02"), "2026-12-02").length, 5);   // all passed: it still reaches today
+// A long season folds runs of empty weeks and loses none of them.
+const long = calendarWeeks(on("2026-12-03", "2027-09-01"), "2026-12-02");
+assert.deepStrictEqual(long.map(w => w.skip || w.list.length), [1, 38, 1]);
+assert.deepStrictEqual(calendarWeeks([], "2026-12-02").map(w => w.now), [true]);
 
 console.log("ok");

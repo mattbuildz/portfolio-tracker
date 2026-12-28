@@ -58,14 +58,10 @@ assert.ok(L.paths[0].split("M").length === 3 && !L.paths[0].includes("L"));
 assert.ok(L.paths[1].startsWith("M") && (L.paths[1].match(/L/g) || []).length === 2);
 assert.ok(L.y(3) < L.y(1));                                                       // higher value, higher on screen
 
-// Which period is under the mouse.
-assert.strictEqual(F.finSlot(10, { W: 400, L: 8, R: 8 }, 8), 0);
-assert.strictEqual(F.finSlot(391, { W: 400, L: 8, R: 8 }, 8), 7);
-assert.strictEqual(F.finSlot(2, { W: 400, L: 8, R: 8 }, 8), -1);
-
 // Axis labels: all of them up to eight periods, every second one (ending on the newest) beyond.
 assert.deepStrictEqual(F.finLabelIdx(4), [0, 1, 2, 3]);
 assert.deepStrictEqual(F.finLabelIdx(12), [1, 3, 5, 7, 9, 11]);
+assert.deepStrictEqual(F.finLabelIdx(7, 3), [0, 3, 6]);                           // a narrow chart asks for every third
 
 // How a number was obtained.
 const src = (role, tag, val) => ({ role, tag, val, form: role === "FY" ? "10-K" : "10-Q", filed: "2026-12-16", accn: "x" });
@@ -92,5 +88,37 @@ assert.strictEqual(rows.length, 2);
 assert.deepStrictEqual(rows.find(r => r.tag === "Rev").used, ["revenue", "gross_margin"]);
 assert.deepStrictEqual(rows.find(r => r.tag === "GrossProfit").used, ["gross_margin"]);
 assert.ok(rows.every(r => r.period === "Q1 26"));
+
+// What was filed since the profile was written, and which condition it answers.
+const point = (v, filed, form, accn) => ({ v, chip: "sec", note: "", src: [{ role: "3M", tag: "T", val: v, form, filed, accn, url: "https://www.sec.gov/" + accn }] });
+const series = (over) => ({ revenue: [], gross_margin: [], operating_margin: [], eps: [], fcf: [], net_debt: [], shares: [], ...over });
+const data = {
+  available: true, fetched_at: "2026-12-20T10:00:00+00:00", latest_filed: "2026-12-16",
+  quarterly: { periods: [{ end: "2026-08-02", label: "Q3 26", q: 3, fy: 2026 }, { end: "2026-11-01", label: "Q4 26", q: 4, fy: 2026 }],
+    series: series({ revenue: [point(29.6e9, "2026-09-10", "10-Q", "A"), point(35.4e9, "2026-12-16", "10-K", "B")], gross_margin: [point(69.1, "2026-09-10", "10-Q", "A"), point(67.7, "2026-12-16", "10-K", "B")] }) },
+  annual: { periods: [{ end: "2026-11-01", label: "FY26", fy: 2026 }], series: series({ revenue: [point(106.5e9, "2026-12-16", "10-K", "B")] }) },
+};
+assert.deepStrictEqual(F.finFilingsSince(data, "2026-09-20").map(s => s.accn), ["B"]);
+assert.deepStrictEqual(F.finFilingsSince(data, "2026-12-16"), []);
+const since = (text, day = "2026-09-20") => { const hit = F.finFiledSince(text, data, day); return hit && hit.period + " " + hit.metric + " " + hit.p.v; };
+assert.strictEqual(since("Gross margin below 60% two quarters in a row"), "Q4 26 gross_margin 67.7");
+assert.strictEqual(since("Marża brutto poniżej 60%"), "Q4 26 gross_margin 67.7");
+assert.strictEqual(since("FY2026 revenue closes below $100B against a $106B consensus"), "FY26 revenue 106500000000");
+assert.strictEqual(since("Q4 FY26 revenue below $30B"), "Q4 26 revenue 35400000000");
+assert.strictEqual(since("FY2027 revenue below $150B"), null);                    // not filed yet
+assert.strictEqual(since("FY2027 AI revenue guidance drops below $100B"), null);  // another number
+assert.strictEqual(since("Revenue from China falls by half"), null);
+assert.strictEqual(since("Gross margin below 60%", "2026-12-16"), null);          // nothing newer than the profile
+
+// What a refresh brought.
+const before = JSON.parse(JSON.stringify(data)), after = JSON.parse(JSON.stringify(data));
+after.fetched_at = "2026-12-27T10:00:00+00:00";
+assert.strictEqual(F.finWhatChanged(before, after), "Nothing new since the filing of 2026-12-16.");
+before.quarterly.periods.pop();
+for (const m of ["revenue", "gross_margin"]) before.quarterly.series[m].pop();
+before.annual = { periods: [], series: series({}) };
+before.quarterly.series.revenue[0].v = 29e9;
+assert.strictEqual(F.finWhatChanged(before, after), "New: 10-K filed 2026-12-16 \u00b7 Q4 26 added \u00b7 1 figure changed.");
+assert.ok(/could not be reached/.test(F.finWhatChanged(before, { ...after, stale: true })));
 
 console.log("test_financials: ok");

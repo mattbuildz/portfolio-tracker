@@ -240,8 +240,8 @@ assert all(s == "analyze" for s, _ in log) and len(log) == 3 and r["selection"][
 assert set(fetched) == {A["spacex"]["id"], A["k8"]["id"], A["cfo"]["id"], M["deal"]["id"], U["u"]["id"]}   # only the representatives
 msg = next(m for _, m in log if "SPÓŁKA: AVGO" in m)
 assert CONDITION in msg and "Marża rośnie" in msg and "UKRYTE ZAŁOŻENIE" in msg
-assert msg.count("Broadcom said it will build") == 6000 // len("Broadcom said it will build a custom accelerator. ")      # cut at ANALYZE_TEXT_CHARS
-assert len(msg) < 6000 * 3 + 4000                                                                          # three articles at most, each cut
+assert msg.count("Broadcom said it will build") == min(len(LONGTEXT), news.ANALYZE_TEXT_CHARS) // len("Broadcom said it will build a custom accelerator. ")      # cut at ANALYZE_TEXT_CHARS
+assert len(msg) < news.ANALYZE_TEXT_CHARS * 3 + 4000                                                                          # three articles at most, each cut
 assert "BASIS: FULL_TEXT" in msg and "BASIS: HEADLINE_ONLY" in msg                                         # CFO had no text
 mu = next(m for _, m in log if "SPÓŁKA: MU" in m)
 assert "BASIS: HEADLINE_ONLY" in mu and "FULL_TEXT" not in mu and "brak profilu" in mu and "Micron raises HBM output" in mu
@@ -289,6 +289,28 @@ assert news.parse_analysis('{"verdict": "great", "summary": "ok"}', srcs, prof)[
 assert news.parse_analysis('{"verdict": "weaker"}', srcs, prof) is None and news.parse_analysis("nothing", srcs, prof) is None
 assert news.parse_analysis('{"verdict": "weaker", "summary": "ok"}', srcs, None)["verdict"] == "unclear"
 
+# the long parts: every event needs a source, pillars are the profile's own, citations typed into a text go
+full = {"verdict": "weaker", "summary": "Słabiej [2].", "events": [
+            {"title": "Umowa", "what": "Spółka podpisała umowę [1].", "business": "Przychód.", "thesis": "Wspiera filar.", "certainty": "confirmed", "refs": [1, 9]},
+            {"title": "Tytuł", "what": "Tylko z nagłówka.", "certainty": "confirmed", "refs": [2]}, {"title": "Bez źródła", "what": "x", "refs": [9]}, "śmieć"],
+        "pillars": [{"id": "F1", "effect": "weaker", "why": "Bo tak.", "refs": [1]}, {"id": "F1", "effect": "stronger", "refs": [1]}, {"id": "F7", "effect": "weaker", "refs": [1]}],
+        "against": [{"text": "Druga strona.", "refs": [1]}, {"text": "Bez źródła.", "refs": []}], "facts": [{"text": f"Liczba {i}", "refs": [1]} for i in range(20)],
+        "unknown": ["Skala wpływu.", 5], "checkpoints": [{"what": "Raport", "when": "marzec", "why": "Pokaże marżę."}, {"when": "bez treści"}]}
+pa = news.parse_analysis(json.dumps(full), srcs, prof)
+assert pa["summary"] == "Słabiej." and len(pa["facts"]) == 10
+assert [(e["title"], e["certainty"], e["refs"]) for e in pa["events"]] == [("Umowa", "confirmed", [1]), ("Tytuł", "headline", [2])] and pa["events"][0]["what"] == "Spółka podpisała umowę."
+assert pa["pillars"] == [{"title": "Dźwignia operacyjna", "effect": "weaker", "why": "Bo tak.", "refs": [1]}]
+assert [x["text"] for x in pa["against"]] == ["Druga strona."] and pa["unknown"] == ["Skala wpływu."] and [x["what"] for x in pa["checkpoints"]] == ["Raport"]
+assert news.parse_analysis(json.dumps(full | {"pillars": [{"id": 1, "effect": "stronger", "why": "x", "refs": []}]}), srcs, prof)["pillars"][0]["effect"] == "no_data"
+assert news.parse_analysis(json.dumps(full), srcs, None)["pillars"] == [] and news.parse_analysis(json.dumps(full), srcs, None)["events"][0]["thesis"] == ""
+long_block = news.profile_block(prof, detailed=True)
+assert "F1. Dźwignia operacyjna: Marża rośnie" in long_block and "gdzie sprawdzać: 8-K" in long_block and "FILARY" not in news.profile_block(prof)
+# many articles share one limit
+many = [({"id": f"e{i}", "title": "t", "business": "high", "thesis": "low", "items": [f"m{i}"]}, [f"m{i}"]) for i in range(60)]
+its = {f"m{i}": {"id": f"m{i}", "headline": "h", "published": "2026-12-20T00:00:00+00:00"} for i in range(60)}
+big, _ = news.build_analyze_input("AVGO", many, {k: "x" * 50000 for k in its}, its, prof)
+assert news.ANALYZE_TOTAL_CHARS * 0.9 < big.count("x") < news.ANALYZE_TOTAL_CHARS * 1.1
+
 # ---- the report ---------------------------------------------------------------------------------------
 news.save_analyses({})
 news.analyze(None, runner=analyze_runner([]), fetcher=fetcher)
@@ -317,6 +339,21 @@ def report_runner(message, stage):
 rep = news.write_report("week", None, runner=report_runner, now=BASE, held={"AVGO"})
 assert rep["key"] == "week-" + BASE.strftime("%Y-%m-%d") and rep["count"] == 3 and "[99]" not in rep["text"] and "[1]" in rep["text"]
 assert rep["headline_only"] == 1 and rep["model"] == "sonnet" and rep["refs"]["1"]["url"].startswith("https://") and rlog[0][0] == "report"
+# the app adds a chapter on every company, its citations in the report's own numbering
+chapters = rep["text"].split("## Spółki po kolei")[1]
+assert all(f"### {t} — " in chapters for t in ("AVGO", "AMD", "MU")) and "**Blisko złamania tezy:** " + CONDITION in chapters
+for a_ in rows:
+    body = chapters.split(f"### {a_['ticker']} — ")[1].split("\n### ")[0]
+    assert {rep["refs"][n]["ticker"] for n in re.findall(r"\[(\d+)\]", body)} == {a_["ticker"]}
+ids_ = {s["n"]: s["id"] for s in srcs}
+row = news.parse_analysis(json.dumps(full), srcs, prof) | {"ticker": "AVGO", "sources": [s | {"headline": "h", "source": "s", "url": "https://e.com", "published": "2026-12-20"} for s in srcs]}
+for x_ in [x for k in ("facts", "events", "pillars", "against") for x in row[k]]:
+    x_["items"] = [ids_[n] for n in x_["refs"]]
+chapter = news.company_chapters([row], {"AVGO"})
+for piece in ("### AVGO — teza słabsza", "- **Umowa** (potwierdzone). Spółka podpisała umowę. [1]", "  - Dla biznesu: Przychód.", "(tylko nagłówek)", "- **Dźwignia operacyjna**: słabszy. Bo tak. [1]",
+              "**Co przemawia przeciw temu werdyktowi**", "- Skala wpływu.", "- marzec: Raport. Pokaże marżę."):
+    assert piece in chapter, piece
+assert "zdarzenie (potwierdzone): Umowa." in news.build_report_input([row], set())[0]
 rep2 = news.write_report("week", None, runner=report_runner, now=BASE + timedelta(hours=1), held=None)
 assert len(news.reports_index()) == 1 and news.get_report(rep["key"]) and news.get_report("nope") is None      # the same day replaces
 news.write_report("day", None, runner=report_runner, now=BASE)
@@ -724,6 +761,37 @@ for value, want in ((True, True), ("false", False), ("no", False), (1, False), (
     got = news.parse_analysis(json.dumps({"verdict": "weaker", "summary": "ok", "breaks_thesis": {"close": value, "condition": CONDITION}}),
                               [{"n": 1, "id": "s1", "basis": "full_text"}], prof)
     assert got["breaks_thesis"]["close"] is want, (value, got)
+
+# -- an answer that takes long starts early, and says an error in its body ----------------------------------------------------------
+import io
+import time
+
+
+class Slow:
+    _json_slow, _json, _send = server.Handler._json_slow, server.Handler._json, server.Handler._send
+
+    def __init__(self):
+        self.wfile, self.codes = io.BytesIO(), []
+    send_response = lambda self, code: self.codes.append(code)
+    send_header = lambda self, *a: None
+    end_headers = _touch = lambda self: None
+
+
+def slow(work):
+    h = Slow()
+    h._json_slow(work)
+    return h.codes, h.wfile.getvalue()
+
+
+beat, server.SLOW_BEAT = server.SLOW_BEAT, 0.05
+codes_, raw = slow(lambda: ({"a": 1}, 200))
+assert codes_ == [200] and raw == b'{"a": 1}'
+assert slow(lambda: ({"error": "no"}, 409))[0] == [409]                                      # quick: the code is the real one
+codes_, raw = slow(lambda: (time.sleep(0.2), ({"error": "no"}, 409))[1])
+assert codes_ == [200] and raw.startswith(b"  ") and json.loads(raw) == {"error": "no", "http_status": 409}
+codes_, raw = slow(lambda: (time.sleep(0.2), ({"a": 1}, 200))[1])
+assert codes_ == [200] and json.loads(raw) == {"a": 1}
+server.SLOW_BEAT = beat
 
 # -- a second request while one runs is refused with 409 ---------------------------------------------------------------------------
 gate = threading.Event()

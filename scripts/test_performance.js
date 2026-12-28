@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("assert");
 const path = require("path");
-const { moneyGrowth, samePayments } = require(path.join(__dirname, "..", "app", "static", "performance.js"));
+const { moneyGrowth, samePayments, fitLine, riskAgainst, betaToday, threeWays, paidLines, aheadOfRisk } = require(path.join(__dirname, "..", "app", "static", "performance.js"));
 const near = (a, b, tol = 1e-6) => assert(Math.abs(a - b) < tol, `${a} is not ${b}`);
 
 // One payment: the money-weighted return is the plain one.
@@ -32,4 +32,67 @@ const out = samePayments({ dates, value: [100, 300, 100, 100], invested: [100, 1
                            portfolio: [], benchmarks: { IDX: [0, -50, -50, -50] } });
 assert.deepStrictEqual(out.benchmarks.IDX.slice(2), [null, null]);
 assert.strictEqual(out.worth.IDX, null);
+
+// A line worked out by hand: beta 15.5 / 22, and no alpha when both average zero.
+const fit = fitLine([[2, 1.5], [-1, -0.5], [3, 2], [-2, -1.8], [-2, -1.2]]);
+near(fit.beta, 15.5 / 22);
+near(fit.alpha, 0);
+near(fit.error, Math.sqrt((11.18 - 15.5 ** 2 / 22) / 3 / 5));
+assert.strictEqual(fitLine([[1, 1], [1, 2], [1, 3]]), null);      // an index that never moved
+
+// A portfolio built as 1.5 times the index's excess return, plus a fixed extra a day.
+const made = (n, extra, held = () => 1) => {
+  const days = [...Array(n)].map((_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10));
+  const f = 1.04 ** (1 / 365) - 1, idx = [0], own = [0];
+  for (let i = 1; i < n; i++) {
+    const x = 0.02 * Math.sin(i * 1.7) + 0.001;
+    idx.push(((1 + idx[i - 1] / 100) * (1 + x) - 1) * 100);
+    own.push(((1 + own[i - 1] / 100) * (1 + f + 1.5 * (x - f) + extra) - 1) * 100);
+  }
+  return { dates: days, value: days.map((_, i) => held(i)), portfolio: own, benchmarks: { IDX: idx } };
+};
+let k = riskAgainst(made(100, 0), "IDX");
+assert.strictEqual(k.n, 99);
+near(k.beta, 1.5);
+near(k.alpha, 0);
+k.mix.forEach((v, i) => near(v, made(100, 0).portfolio[i]));      // no alpha: the same-risk line is the portfolio
+near(riskAgainst(made(100, 0.0002), "IDX").alpha, 0.0002 * 252 * 100);
+// Days that began with nothing held are not evidence, and too few days are not either.
+assert.strictEqual(riskAgainst(made(100, 0, (i) => i < 20 ? 0 : 1), "IDX").n, 79);
+assert.deepStrictEqual(riskAgainst(made(40, 0), "IDX"), { n: 39, beta: null });
+assert.strictEqual(riskAgainst(made(100, 0), "SMH"), null);
+
+// Beta today: the companies' betas averaged by what each is worth now. One without a beta is left out and named.
+const hold = { dates: ["a", "b"], betas: { IDX: { A: { beta: 0.5, days: 500 }, B: { beta: 1.5, days: 90 }, NEW: { beta: null, days: 4 } } },
+  holdings: { A: { close: [1, 10], shares: [9, 10] }, B: { close: [1, 100], shares: [0, 3] }, NEW: { close: [null, 50], shares: [0, 1] } } };
+const now = betaToday(hold, "IDX");
+near(now.beta, 0.25 * 0.5 + 0.75 * 1.5);
+assert.deepStrictEqual(now.rows.map(x => x.ticker), ["B", "A"]);     // heaviest first
+near(now.rows[0].adds, 1.125);
+assert.deepStrictEqual(now.missing, ["NEW"]);
+assert.strictEqual(betaToday({ ...hold, betas: undefined }, "IDX"), null);
+
+// 1000 grows by half, 8500 joins, all of it falls 10%: up by the picks, down by the money.
+const story = { dates: ["2025-01-01", "2025-07-02", "2025-12-31"], value: [1000, 10000, 9000], invested: [1000, 9500, 9500],
+                portfolio: [0, 50, 35], benchmarks: { IDX: [0, 40, 12] } };
+const w = threeWays(story, samePayments(story));
+near(w.portfolio.paid, -500 / 9500 * 100);
+assert.strictEqual(w.portfolio.twr, 35);
+near(w.portfolio.xirr, -9.34, 0.1);
+near(w.IDX.paid, (7920 - 9500) / 9500 * 100);
+// Money a sale took out does not shrink what was paid in.
+near(threeWays({ ...story, value: [1000, 10000, 500], invested: [1000, 9500, 1500] }, { worth: { portfolio: 500 }, rates: {} }).portfolio.paid, -1000 / 9500 * 100);
+
+// The same figure day by day ends where the table does, and a sale does not move it.
+const p = paidLines(story, samePayments(story).held);
+near(p.portfolio[1], 500 / 9500 * 100);
+near(p.portfolio[2], w.portfolio.paid);
+near(p.benchmarks.IDX[2], w.IDX.paid);
+near(paidLines({ invested: [100, 40] }, { portfolio: [120, 60] }).portfolio[1], 20);
+
+// Ahead of the risk: flat at zero without alpha, rising with it, nothing without enough days.
+aheadOfRisk(made(100, 0), "IDX").forEach(v => near(v, 0));
+const up = aheadOfRisk(made(100, 0.0002), "IDX");
+assert(up[99] > 1.9 && up[99] < 2.1, up[99]);
+assert.strictEqual(aheadOfRisk(made(40, 0), "IDX"), null);
 console.log("ok");

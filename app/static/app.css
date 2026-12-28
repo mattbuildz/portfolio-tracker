@@ -63,10 +63,6 @@
   border-radius: 6px; padding: 4px 9px; font-size: 16px; line-height: 1;
 }
 .row-kill:hover { background: var(--red-wash); color: var(--red); }
-.editor-foot {
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  padding: 18px 24px 4px;
-}
 .filenote { padding: 10px 24px 20px; margin: 0; font-size: 11.5px; color: var(--faint); overflow-wrap: anywhere; }
 .nb { white-space: nowrap; }   /* a signed amount or a date, kept on one line */
 .filenote code { font-family: var(--mono); color: var(--muted); }
@@ -75,10 +71,6 @@
 .btn-danger:hover { background: #E23C4E; color: #fff; }
 
 #dlg-confirm .dlg-body p { color: var(--body); font-size: 13.5px; line-height: 1.55; }
-#dlg-import-body {
-  margin: 0; max-height: 60vh; overflow: auto; white-space: pre-wrap;
-  font-family: var(--mono); font-size: 12.5px; line-height: 1.55; color: var(--body);
-}
 #offline-banner-text { flex: 1; }
 
 /* ---------- buy ---------- */
@@ -86,9 +78,6 @@
 .btn-buy:hover { background: #A9F0ED; color: #06726D; }
 .btn-buy-go { background: var(--teal); color: #fff; }
 .btn-buy-go:hover { background: #17ADA6; color: #fff; }
-#dlg-buy .dlg-foot { justify-content: flex-end; }
-#dlg-buy .dlg-foot .hint { margin-right: auto; color: var(--red); font-weight: 600; }
-#dlg-buy .dlg-head .btn { padding: 4px 10px; }
 .buy-effect {
   margin: 0; padding: 14px 16px;
   background: var(--sunken); border-radius: var(--radius-sm);
@@ -105,9 +94,6 @@
 .btn-sell:hover { background: #FFCCD2; color: #C22A3B; }
 .btn-sell-go { background: var(--red); color: #fff; }
 .btn-sell-go:hover { background: #E23C4E; color: #fff; }
-#dlg-sell .dlg-foot { justify-content: flex-end; }
-#dlg-sell .dlg-foot .hint { margin-right: auto; color: var(--red); font-weight: 600; }
-#dlg-sell .dlg-head .btn { padding: 4px 10px; }
 
 /* ---------- performance chart ---------- */
 .perf-body { padding: 12px 24px 20px; }
@@ -125,6 +111,29 @@
 .perf-legend i { width: 12px; height: 12px; border-radius: 3px; }
 .perf-tip-row { display: flex; align-items: center; gap: 7px; justify-content: space-between; }
 .perf-tip-row i { width: 8px; height: 8px; border-radius: 2px; }
+.risk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px 28px; padding: 8px 0 16px; }
+.risk-tiles .kpi-sub { color: var(--muted); font-size: 12.5px; }
+.risk-if { white-space: nowrap; }
+.risk-if input {
+  width: 62px; margin: -6px 0; padding: 3px 6px; font: inherit; color: var(--ink); text-align: right;
+  background: var(--sunken); border: 1px solid var(--line); border-radius: 6px;
+}
+.ways-scroll { overflow-x: auto; }
+.ways { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 4px 0 8px; }
+.ways th, .ways td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line-soft); font-weight: 400; color: var(--body); }
+.ways thead th { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ways tr > :first-child { text-align: left; padding-left: 0; }
+.ways tbody th { color: var(--ink); }
+.ways:not(.betas) tbody td:nth-child(2) { font-weight: 700; color: var(--ink); }
+.ways tfoot > tr > * { border-bottom: 0; font-weight: 700; color: var(--ink); }
+.ways .beta-bar { width: 38%; }
+.beta-bar span { display: block; position: relative; height: 8px; border-radius: 4px; background: var(--sunken); }
+.beta-bar i { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
+.beta-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
+@media (max-width: 560px) {
+  .ways .beta-bar { display: none; }
+  .ways th, .ways td { padding: 9px 6px; font-size: 12.5px; }
+}
 /* follows the pointer; the script sets left, top and the side it opens on */
 .perf-wrap .donut-tip { min-width: 170px; }
 

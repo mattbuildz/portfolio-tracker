@@ -83,6 +83,12 @@ Earlier versions refused to add the two parts together; the sum answers a differ
 
 **Same payments** is the money-weighted comparison on Performance: each payment in or out of the portfolio is repeated in an index on the same day, and both are read as XIRR. TWR against an index judges the picks; same payments judges the money, timing included.
 
+## Beta, alpha and the same-risk index
+
+**Beta** is how far something moves, on average, for each 1% an index moves. **Beta today** is the companies' own betas averaged by current weight: the risk held now, whatever was held before. The **past beta** comes from the portfolio's daily time-weighted returns, sold companies included: the risk that was taken. **Alpha** is the yearly return beyond what the past beta and the risk-free rate explain. It is always shown with its uncertainty: without that, a lucky year reads as skill.
+
+**The index at your risk** is the index and cash (or debt) mixed in the proportion the past beta gives, so that it swings with the index as much as the portfolio did. It is the return the risk alone should have paid. It does not cover the risk of a single company.
+
 ## Price snapshot
 
 A company's price together with **the time it was fetched**. This app has no concept of a price without a timestamp: without one, you cannot tell a falling portfolio from a broken fetch.

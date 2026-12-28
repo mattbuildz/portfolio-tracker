@@ -485,8 +485,6 @@
   .row-flash td { background: var(--blue-wash) !important; transition: none; }
 
   /* ---------- rebalance ---------- */
-  .rebalance-body { padding: 22px 24px 24px; }
-  .reb-row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
   .field label {
     display: block;
     font-size: 12.5px; font-weight: 600; color: var(--ink); margin-bottom: 7px;
@@ -520,114 +518,12 @@
     box-shadow: 0 1px 3px rgba(82,63,105,.14);
   }
   .seg input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 1px; }
-  .mode-desc { font-size: 12.5px; color: var(--muted); margin-top: 12px; max-width: 82ch; }
-  .reb-warn {
-    background: var(--amber-wash); color: var(--amber-ink);
-    border-radius: var(--radius-sm); padding: 14px 18px;
-    font-size: 13px; margin-top: 16px;
-  }
-
-  /* the sum being rebalanced, spelled out: what you hold + what you add */
-  .base-strip {
-    display: flex; gap: 26px; flex-wrap: wrap; align-items: center;
-    background: var(--sunken); border-radius: var(--radius-sm);
-    padding: 14px 18px; margin: 18px 0;
-  }
-  .base-item .bl { font-size: 12px; color: var(--muted); }
-  .base-item .bv {
-    font-size: 18px; font-weight: 600; color: var(--ink);
-    font-variant-numeric: tabular-nums; margin-top: 1px;
-  }
-  .base-item .bl small { color: var(--faint); }
-  .base-op { font-size: 17px; color: var(--faint); }
-
-  .lock-btn {
-    width: 22px; height: 22px; padding: 0; border: 0;
-    display: flex; align-items: center; justify-content: center;
-    background: transparent; color: var(--faint);
-    border-radius: 6px;
-    transition: color .15s ease, background .15s ease;
-  }
-  .lock-btn:hover { color: var(--blue-ink); background: var(--card); }
-  .lock-btn.on { color: var(--blue-ink); background: var(--blue-wash); }
-  .tgt-input {
-    width: 74px; text-align: right;
-    font-family: var(--sans); font-variant-numeric: tabular-nums;
-    font-size: 13px; font-weight: 600; color: var(--ink);
-    padding: 6px 9px; border: 0; border-radius: 6px;
-    background: var(--card);
-    box-shadow: 0 0 0 1px rgba(60,66,87,.10);
-  }
-  .tgt-input:focus {
-    outline: 0; box-shadow: 0 0 0 2px var(--blue), 0 0 0 5px var(--blue-wash);
-  }
-  .tgt-now {
-    font-size: 11.5px; color: var(--muted); text-align: right;
-    font-variant-numeric: tabular-nums; white-space: nowrap;
-  }
-  .tgt-now b { font-weight: 600; }
-  .tgt-val { display: block; font-size: 10.5px; color: var(--faint); }
-  .tgt-foot {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin-top: 14px; padding-top: 12px;
-    border-top: 1px solid var(--line);
-  }
-  .sum-indicator { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .sum-indicator.bad { color: var(--red); }
-  .sum-indicator.good { color: var(--teal); }
-  .tgt-auto {
-    display: flex; align-items: flex-start; gap: 7px;
-    margin-top: 10px; font-size: 11.5px; line-height: 1.4; color: var(--muted);
-  }
-  .tgt-auto input { margin: 1px 0 0; accent-color: var(--blue); }
-  .tgt-auto b { color: var(--ink); font-weight: 600; }
   .btn-tiny {
     border: 0; background: var(--card); color: var(--muted);
     font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 6px;
     box-shadow: 0 0 0 1px rgba(60,66,87,.10);
   }
   .btn-tiny:hover { color: var(--blue-ink); box-shadow: 0 0 0 1px var(--blue); }
-  .reb-preview-note { font-size: 12.5px; color: var(--muted); margin-top: 14px; max-width: 82ch; }
-  .reb-example { margin-top: 20px; border-top: 1px solid var(--line-soft); padding-top: 18px; }
-  .reb-example table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .reb-example td { padding: 6px 24px 6px 0; text-align: right; color: var(--ink); font-weight: 600; }
-  .reb-example td:first-child {
-    text-align: left; font-family: var(--mono); font-size: 12.5px;
-  }
-  .reb-example .more { color: var(--faint); font-weight: 400; }
-  .reb-example tr.total td { border-top: 1px solid var(--line); padding-top: 10px; }
-  .more-btn {
-    border: 0; padding: 0; background: transparent;
-    font-size: 12.5px; font-weight: 600; color: var(--blue);
-  }
-  .more-btn:hover, .more-btn:focus-visible { text-decoration: underline; }
-
-  /* ---------- transactions ---------- */
-  table.tx { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 13px; }
-  .tx th {
-    font-size: 11.5px; font-weight: 600; color: var(--muted);
-    text-align: right; padding: 12px; border-bottom: 1px solid var(--line);
-  }
-  .tx th:first-child, .tx td:first-child { text-align: left; padding-left: 24px; }
-  .tx th:last-child, .tx td:last-child { padding-right: 24px; }
-  .tx td {
-    padding: 12px; border-bottom: 1px solid var(--line-soft);
-    text-align: right; white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink); font-weight: 600;
-  }
-  .tx td.date { color: var(--muted); font-weight: 400; }
-  .tx tr:last-child td { border-bottom: 0; }
-  .tx tbody tr:hover { background: var(--sunken); }
-  .badge {
-    display: inline-block; font-size: 11px; font-weight: 700;
-    padding: 3px 10px; border-radius: 20px; border: 0;
-  }
-  .badge-buy   { color: var(--blue-ink); background: var(--blue-wash); }
-  .badge-sell  { color: var(--red);      background: var(--red-wash); }
-  .badge-split { color: var(--muted);    background: var(--sunken); }
-  .badge-income { color: var(--teal);    background: var(--teal-wash); }
-  .realised-note { color: var(--teal); font-size: 12px; font-weight: 700; }
 
   /* ---------- dialogs ---------- */
   dialog {
@@ -663,9 +559,15 @@
 <link rel="stylesheet" href="/financials.css">
 <link rel="stylesheet" href="/news.css">
 <link rel="stylesheet" href="/chain.css">
-<link rel="stylesheet" href="/chain-designs.css">
 <link rel="stylesheet" href="/chat.css">
 <link rel="stylesheet" href="/visuals.css">
+<link rel="stylesheet" href="/motion.css">
+<link rel="stylesheet" href="/overview.css">
+<link rel="stylesheet" href="/rebalance.css">
+<link rel="stylesheet" href="/holdings.css">
+<link rel="stylesheet" href="/trades.css">
+<link rel="stylesheet" href="/watchlist.css">
+<link rel="stylesheet" href="/calendar.css">
 <script>
   // Runs before first paint so a dark page never flashes white.
   (function () {
@@ -783,185 +685,124 @@
   <!-- ============================ OVERVIEW ============================ -->
   <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
 
-    <section class="card kpi-strip" aria-label="Key figures">
-      <div class="kpi">
-        <div class="kpi-label"><span>Value
-          <span class="help" title="Every position valued at its latest price snapshot.">?</span></span></div>
-        <div class="kpi-value num" id="kpi-value">$0.00</div>
-        <div class="kpi-sub" id="kpi-value-sub">at current market prices</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label"><span>Unrealised profit
-          <span class="help" title="Value minus what you paid, using the average price you entered. Moves with every price.">?</span></span></div>
-        <div class="kpi-value num" id="kpi-unrealised">$0.00</div>
-        <div class="kpi-sub" id="kpi-unrealised-sub">vs the average prices you entered</div>
-      </div>
-      <!-- Overall profit is realised + unrealised + income; the realised part is
-           spelled out in its subtitle, never merged into the unrealised figure. -->
-      <div class="kpi">
-        <div class="kpi-label"><span>Overall profit
-          <span class="help" title="Realised + unrealised + income: what you have today (shares at current prices, money taken out by sales, dividends and interest net of tax) minus everything you paid for buys.">?</span></span></div>
-        <div class="kpi-value num" id="kpi-overall">$0.00</div>
-        <div class="kpi-sub" id="kpi-overall-sub"></div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label"><span>Total return
-          <span class="help" title="Overall profit divided by everything you paid for buys, over the chosen period.">?</span></span>
-          <select class="period-select" id="return-period" aria-label="Return period">
-            <option value="max">Since first purchase</option>
-            <option value="1y">Last 1 year</option>
-            <option value="3y">Last 3 years</option>
-            <option value="5y">Last 5 years</option>
-          </select></div>
-        <div class="kpi-value num" id="kpi-return">—</div>
-        <div class="kpi-sub" id="kpi-return-sub"></div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label"><span>CAGR
-          <span class="help" title="Yearly rate of return. Money-weighted (XIRR) turns each buy and sale, on its own date, into today's value, so late purchases count only for the time they were held. Simple takes the total return and carries it to a year as if all the money had been in from day one. Time-weighted (TWR) chains each day's return, dividends and interest included, so the size and timing of your buys do not matter; it covers listed shares only.">?</span></span>
-          <select class="period-select" id="cagr-method" aria-label="How CAGR is calculated">
-            <option value="xirr">Money-weighted (XIRR)</option>
-            <option value="simple">Simple, annualised</option>
-            <option value="twr">Time-weighted (TWR)</option>
-          </select></div>
-        <div class="kpi-value num" id="kpi-cagr">—</div>
-        <div class="kpi-sub" id="kpi-cagr-sub"></div>
+    <!-- overview.js draws the tiles; the empty portfolio starts here -->
+    <section class="card ov-start" id="ov-start" aria-labelledby="ov-start-title" hidden>
+      <h2 class="card-title" id="ov-start-title">Start with your first buy</h2>
+      <p>Record a buy and the position appears on its own — share count and average price are worked out from what you paid.</p>
+      <div class="ov-start-acts">
+        <button type="button" class="btn btn-primary" id="ov-first-buy">Record a buy…</button>
+        <button type="button" class="btn" id="ov-first-import">Import XTB statement…</button>
       </div>
     </section>
 
-    <div class="ov-grid">
-      <section class="card" aria-labelledby="ov-chart-label">
-        <div class="card-head">
-          <span class="card-title" id="ov-chart-label">Value against money paid in</span>
-          <span class="hint" id="ov-chart-hint">since your first purchase</span>
-        </div>
-        <div class="ov-chart-wrap">
-          <svg id="ov-chart" role="img" aria-label="Portfolio value and money paid in over time"></svg>
-          <div class="ov-tip" id="ov-tip"></div>
-        </div>
-        <div class="ov-legend" id="ov-legend"></div>
-      </section>
+    <div class="ov-tiles ov-main" id="ov-main"></div>
 
-      <section class="card" aria-labelledby="weights-label">
-        <div class="card-head">
-          <span class="card-title" id="weights-label">Weights against targets</span>
-          <span class="hint" id="weights-hint"></span>
-        </div>
-        <div class="weights" id="weights"></div>
-      </section>
+    <div class="ov-bar" id="ov-bar" hidden>
+      <h2 class="card-title" id="ov-hold-label">Holdings</h2>
+      <span class="hint"><span id="ov-hold-hint"></span><span id="ov-width-hint"></span></span>
+      <label class="ov-order" id="ov-order">Order
+        <select class="period-select" id="ov-order-by" aria-label="Order of the company tiles">
+          <option value="">Largest gap from target</option>
+          <option value="name">Holding</option>
+          <option value="pl">Unrealised profit</option>
+          <option value="shares">Shares</option>
+          <option value="avg">Avg price</option>
+          <option value="price">Price</option>
+          <option value="value">Current value</option>
+          <option value="weight">Weight</option>
+          <option value="drift">Drift</option>
+        </select></label>
+      <div class="viz-seg" id="ov-as" role="group" aria-label="Show holdings as">
+        <button type="button" data-as="tiles" aria-pressed="true">Tiles</button>
+        <button type="button" data-as="table" aria-pressed="false">Table</button>
+      </div>
     </div>
+    <div class="ov-tiles ov-cos" id="ov-cos"></div>
+    <section class="card ov-table" id="ov-table" aria-labelledby="ov-hold-label" hidden>
+      <div class="card-head"><span class="hint" id="positions-hint"></span></div>
+      <div class="table-scroll">
+        <table class="positions cards">
+          <thead>
+            <tr>
+              <th aria-hidden="true"></th>
+              <th scope="col" data-sort="positions" data-key="name">Holding</th>
+              <th scope="col" data-sort="positions" data-key="pl">Unrealised profit</th>
+              <th scope="col" data-sort="positions" data-key="shares">Shares</th>
+              <th scope="col" data-sort="positions" data-key="avg">Avg price</th>
+              <th scope="col" data-sort="positions" data-key="price">Price</th>
+              <th scope="col" class="th-trend">Vs average</th>
+              <th scope="col" data-sort="positions" data-key="value">Current value</th>
+              <th scope="col" data-sort="positions" data-key="weight">Weight</th>
+              <th scope="col" data-sort="positions" data-key="drift">Drift</th>
+            </tr>
+          </thead>
+          <tbody id="positions-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="filenote" id="ov-note">Stored in <code id="data-file">—</code>.
+      The only thing that leaves this machine is the ticker symbols, sent to the price source.</p>
 
-      <section class="card" aria-labelledby="positions-label">
-        <div class="card-head">
-          <span class="card-title" id="positions-label">Holdings</span>
-          <span class="hint" id="positions-hint">sorted by absolute drift — the largest gap from target weight first</span>
-        </div>
-        <div class="table-scroll">
-          <table class="positions cards">
-            <thead>
-              <tr>
-                <th aria-hidden="true"></th>
-                <th scope="col" data-sort="positions" data-key="name">Holding</th>
-                <th scope="col" data-sort="positions" data-key="pl">Unrealised profit</th>
-                <th scope="col" data-sort="positions" data-key="shares">Shares</th>
-                <th scope="col" data-sort="positions" data-key="avg">Avg price</th>
-                <th scope="col" data-sort="positions" data-key="price">Price</th>
-                <th scope="col" class="th-trend">Vs average</th>
-                <th scope="col" data-sort="positions" data-key="value">Current value</th>
-                <th scope="col" data-sort="positions" data-key="weight">Weight</th>
-                <th scope="col" data-sort="positions" data-key="drift">Drift</th>
-              </tr>
-            </thead>
-            <tbody id="positions-tbody"></tbody>
-          </table>
-        </div>
-        <p class="empty-note" id="positions-empty" hidden>
-          No holdings yet. Record a buy and the position appears on its own —
-          share count and average price are worked out from what you paid.
-        </p>
-        <p class="filenote">Open a row to see its transactions, rename it or remove it. Stored in <code id="data-file">—</code>.
-          The only thing that leaves this machine is the ticker symbols, sent to the price source.</p>
-      </section>
-
-      <section class="card ov-news" id="ov-news" aria-labelledby="ov-news-label"></section>
+    <!-- drawn by news.js; overview.js puts it in its tile -->
+    <section class="ov-news" id="ov-news" aria-labelledby="ov-news-label"></section>
   </div>
 
   <!-- ============================ REBALANCE =========================== -->
   <div role="tabpanel" id="panel-rebalance" aria-labelledby="tab-rebalance" hidden>
-    <section class="card" aria-labelledby="rebalance-label">
-      <div class="card-head">
-        <span class="card-title" id="rebalance-label">Portfolio rebalancing</span>
-        <span class="hint">leave the amount empty to rebalance only what you hold; that needs Full, because closing a gap without new money means selling</span>
-      </div>
-      <div class="rebalance-body">
-        <div class="reb-row">
+    <p class="hint rb-hint">leave the amount empty to rebalance only what you hold; that needs Full, because closing a gap without new money means selling</p>
+
+    <div class="rb-cols">
+      <section class="card rb-t" data-tile="score" style="--w:3" aria-labelledby="rb-q-score"><div class="rb-in">
+        <header><h3 id="rb-q-score">How much is in place?</h3><button type="button" class="rb-open" data-grow="score" aria-expanded="false" aria-describedby="rb-q-score">Open</button></header>
+        <div class="rb-big num"><span id="reb-score-now">—</span><i aria-hidden="true">→</i><span id="reb-score-after">—</span></div>
+        <p class="hint">on target <span class="help" title="How much of the money sits where your targets want it: 100% minus half of all the gaps between weight and target. The left figure is today, the right one after the plan.">?</span> today and after the plan</p>
+        <div class="rb-meter" id="reb-meter" aria-hidden="true"><i class="a"></i><i class="b"></i></div>
+        <div class="rb-full">
+          <div class="rb-line">
+            <div class="viz-seg reb-view" role="group" aria-label="Which portfolio the circle shows"><button type="button" data-v="now">Today</button><button type="button" data-v="after">After the plan</button></div>
+            <p class="hint">a balanced portfolio fills the dashed circle</p>
+          </div>
+          <div id="reb-circle-box"><svg id="reb-circle" role="img"></svg>
+            <div class="w-key"><span><i class="k-dot over"></i>sticks out: over target</span><span><i class="k-dot under"></i>falls short: under target</span><span><i class="k-dot ok"></i>within 1 pp</span></div></div>
+          <p class="viz-note" id="circle-note"></p>
+        </div>
+      </div></section>
+
+      <section class="card rb-t" data-tile="add" style="--w:6" aria-labelledby="rb-q-add"><div class="rb-in">
+        <header><h3 id="rb-q-add">What do I add?</h3></header>
+        <div class="rb-add">
           <div class="seg" role="radiogroup" aria-label="Rebalance mode">
-            <label>
-              <input type="radio" name="mode" value="contribute" checked>
-              <span>Contribute</span>
-            </label>
-            <label>
-              <input type="radio" name="mode" value="full">
-              <span>Full — allows sales</span>
-            </label>
+            <label><input type="radio" name="mode" value="contribute" checked><span>Contribute</span></label>
+            <label><input type="radio" name="mode" value="full"><span>Full — allows sales</span></label>
           </div>
-          <div class="field">
-            <label for="contrib">New money, $</label>
-            <input type="text" id="contrib" value="$1,000.00" inputmode="decimal"
-                   placeholder="empty = none">
-          </div>
-          <div class="contrib-slide">
-            <input type="range" id="contrib-range" min="0" max="1000" value="1000" aria-label="New money to invest">
-            <span class="hint" id="contrib-need"></span>
-          </div>
+          <div class="field"><label for="contrib">New money, $</label><input type="text" id="contrib" value="$1,000.00" inputmode="decimal" placeholder="empty = none"></div>
         </div>
-        <p class="mode-desc" id="mode-note"></p>
+        <input type="range" id="contrib-range" min="0" max="1000" value="1000" aria-label="New money to invest">
+        <p class="hint" id="contrib-need"></p>
+        <p class="hint" id="mode-note"></p>
+      </div></section>
 
-        <div class="base-strip">
-          <div class="base-item">
-            <div class="bl">Already on the portfolio</div>
-            <div class="bv num" id="base-existing">$0.00</div>
-          </div>
-          <div class="base-op" aria-hidden="true">+</div>
-          <div class="base-item">
-            <div class="bl">New money</div>
-            <div class="bv num" id="base-contrib">$0.00</div>
-          </div>
-          <div class="base-op" aria-hidden="true">=</div>
-          <div class="base-item">
-            <div class="bl">Spread across the target weights</div>
-            <div class="bv num" id="base-total">$0.00</div>
-          </div>
-          <div class="base-item base-score">
-            <div class="bl">On target
-              <span class="help" title="How much of the money sits where your targets want it: 100% minus half of all the gaps between weight and target. The left figure is today, the right one after the plan.">?</span></div>
-            <div class="bv num"><span id="reb-score-now">—</span> <span aria-hidden="true">→</span> <span id="reb-score-after">—</span></div>
-          </div>
-          <div class="base-item">
-            <div class="bl">Sold <small>— taxable</small></div>
-            <div class="bv num" id="reb-sold">$0.00</div>
-          </div>
-        </div>
-      </div>
-    </section>
+      <section class="card rb-t" data-tile="sold" style="--w:3" aria-labelledby="rb-q-sold"><div class="rb-in">
+        <header><h3 id="rb-q-sold">What do I have to sell?</h3></header>
+        <div class="rb-big num" id="reb-sold">$0.00</div>
+        <p class="hint" id="reb-tax"></p>
+        <p class="hint" id="reb-would"></p>
+      </div></section>
+    </div>
 
-    <section class="card" aria-labelledby="tgt-title">
-      <div class="card-head">
-        <span class="card-title" id="tgt-title">Weights and targets</span>
-        <span class="hint">the dot is where a company is, the marker is its target: drag it or type the number</span>
-        <div class="viz-seg reb-view" role="group" aria-label="Which portfolio the dots show">
-          <button type="button" data-v="now">Today</button><button type="button" data-v="after">After the plan</button>
+    <div class="rb-cols">
+      <section class="card rb-t" data-tile="where" style="--w:7" aria-labelledby="tgt-title"><div class="rb-in">
+        <header><h3 id="tgt-title">Where is each company against its target?</h3><button type="button" class="rb-open" data-grow="where" aria-expanded="false" aria-describedby="tgt-title">Open</button></header>
+        <div class="rb-line rb-full">
+          <div class="viz-seg reb-view" role="group" aria-label="Which portfolio the dots show"><button type="button" data-v="now">Today</button><button type="button" data-v="after">After the plan</button></div>
+          <div class="viz-seg" id="tgt-sort" role="group" aria-label="Order of the list"><button type="button" data-sort-by="name">A–Z</button><button type="button" data-sort-by="now">Weight</button><button type="button" data-sort-by="target">Target</button></div>
+          <p class="hint">the dot is where a company is, the marker is its target: drag it, move it with the arrow keys or type the number</p>
         </div>
-        <div class="viz-seg" id="tgt-sort" role="group" aria-label="Order of the list">
-          <button type="button" data-sort-by="name">A–Z</button><button type="button" data-sort-by="now">Weight</button><button type="button" data-sort-by="target">Target</button>
-        </div>
-      </div>
-      <div class="tr-wrap">
-        <div class="tr-head" aria-hidden="true">
-          <span></span><span>Target, %</span><div class="track-axis" id="track-axis"></div><span>Order</span><span>Weight now → after</span>
-        </div>
+        <p class="viz-note" id="targets-none" hidden>No companies yet. Record a buy, or add a company with a target weight.</p>
+        <div class="rb-axis" aria-hidden="true"><div id="track-axis"></div></div>
         <div id="targets-list"></div>
-        <div class="tgt-foot">
+        <div class="w-key" id="targets-key"><span><i class="k-dot"></i><b id="key-dot"></b></span><span id="key-ring"><i class="k-ring"></i>today</span><span><i class="k-goal"></i>target</span><span><i class="k-dot over"></i>over target</span><span><i class="k-dot under"></i>under target</span><span><i class="k-dot ok"></i>within 1 pp</span><span id="save-note" role="status">Target weights save as you change them.</span></div>
+        <div class="tgt-foot rb-full">
           <span class="sum-indicator" id="target-sum">Total 100.0%</span>
           <button type="button" class="btn-tiny" id="btn-normalise" hidden>Scale to 100%</button>
           <button type="button" class="btn-tiny" id="btn-even">Even split</button>
@@ -970,116 +811,171 @@
             <span><b>Keep the total at 100%</b>: the unpinned weights make room for the one
               you change. Pin a row to hold it still.</span>
           </label>
-          <span class="hint" id="save-note">Target weights save as you change them.</span>
         </div>
-      </div>
-    </section>
+      </div></section>
 
-    <div class="reb-grid">
-      <section class="card" aria-labelledby="circle-label">
-        <div class="card-head">
-          <span class="card-title" id="circle-label">Round it out</span>
-          <span class="hint">a balanced portfolio fills the dashed circle</span>
-          <div class="viz-seg reb-view" role="group" aria-label="Which portfolio the circle shows">
-            <button type="button" data-v="now">Today</button><button type="button" data-v="after">After the plan</button>
-          </div>
-        </div>
-        <div id="reb-circle-box"><svg id="reb-circle" viewBox="0 0 560 470" role="img"></svg>
-          <div class="w-key"><span><i class="k-dot over"></i>sticks out: over target</span><span><i class="k-dot under"></i>falls short: under target</span><span><i class="k-dot ok"></i>within 1 pp</span></div></div>
-        <p class="viz-note" id="circle-note"></p>
-      </section>
-      <section class="card" aria-label="Plan">
+      <section class="card rb-t" data-tile="buy" style="--w:5" aria-labelledby="rb-q-buy"><div class="rb-in">
+        <header><h3 id="rb-q-buy">What do I buy?</h3></header>
+        <div class="rb-split" id="reb-split" aria-hidden="true" hidden><div></div><div></div></div>
         <div class="reb-example" id="reb-example"></div>
-      </section>
+      </div></section>
     </div>
 
-    <section class="card" aria-labelledby="size-label">
-      <div class="card-head">
-        <span class="card-title" id="size-label">How large may one company be?</span>
-        <span class="hint">a ceiling from the loss you accept and from how the company moves with the others</span>
-      </div>
-      <div class="rebalance-body">
-        <div class="reb-row size-row">
-          <div class="field"><label for="size-pick">Company</label><select id="size-pick"></select></div>
-          <div class="field"><label for="size-loss">Portfolio loss I accept, %</label><input type="text" id="size-loss" value="8" inputmode="decimal"></div>
-          <div class="field"><label for="size-drop">If it falls by, %</label><input type="text" id="size-drop" placeholder="worst seen" inputmode="decimal"></div>
+    <div class="rb-cols">
+      <section class="card rb-t" data-tile="whole" style="--w:12" aria-labelledby="rb-q-whole"><div class="rb-in">
+        <header><h3 id="rb-q-whole">How much is there to spread?</h3></header>
+        <div class="rb-whole">
+          <div class="rb-big num" id="base-total">$0.00</div>
+          <div class="rb-meter sum" id="reb-sum" aria-hidden="true"><i class="a"></i><i class="b"></i></div>
+          <dl><div><dt>Already on the portfolio</dt><dd class="num" id="base-existing">$0.00</dd></div><div><dt>+ New money</dt><dd class="num" id="base-contrib">$0.00</dd></div><div><dt>= Spread across the target weights</dt><dd class="num" id="base-sum">$0.00</dd></div></dl>
         </div>
-        <div id="size-out" aria-live="polite"></div>
-      </div>
-    </section>
+      </div></section>
+    </div>
+
+    <div class="rb-cols">
+      <section class="card rb-t" data-tile="size" style="--w:12" aria-labelledby="size-label"><div class="rb-in">
+        <header><h3 id="size-label">How large may one company be?</h3></header>
+        <p class="hint">a ceiling from the loss you accept and from how the company moves with the others; the lower of the two limits decides</p>
+        <div class="size-two">
+          <div>
+            <h4>Every company</h4>
+            <p class="hint" id="size-all-hint"></p>
+            <div id="size-all" role="group" aria-label="The ceiling of every company. Choose one to see why."></div>
+            <div class="w-key"><span><i class="k-bar"></i>today</span><span><i class="k-bar over"></i>over the ceiling</span><span><i class="k-goal lid"></i>ceiling</span></div>
+            <div id="size-means" hidden><h4>What it means for the portfolio</h4><div class="rb-scroll"><table class="size-table" id="size-table"></table></div></div>
+          </div>
+          <div>
+            <div class="size-in">
+              <div class="field"><label for="size-pick">Company</label><select id="size-pick"></select></div>
+              <div class="field"><label for="size-loss">Portfolio loss I accept, %</label><input type="text" id="size-loss" value="8" inputmode="decimal"></div>
+              <div class="field"><label for="size-drop">If it falls by, %</label><input type="text" id="size-drop" placeholder="worst seen" inputmode="decimal"></div>
+            </div>
+            <p class="viz-note" id="size-msg" role="status"></p>
+            <button type="button" class="btn" id="size-again" hidden>Try again</button>
+            <div id="size-out" hidden>
+              <div class="size-top"><div><div class="bl" id="size-name"></div><div class="size-big num" id="size-big"></div></div>
+                <p id="size-lead"></p><button type="button" class="btn" id="size-use"></button></div>
+              <ol class="size-why"><li id="size-loss-why"></li><li id="size-risk-why"></li></ol>
+              <h4>Why the lower one wins</h4>
+              <p id="size-wins"></p>
+            </div>
+          </div>
+        </div>
+        <div id="size-more" hidden>
+          <div class="size-pair">
+            <div>
+              <h4>What would change it</h4><div class="rb-scroll"><table class="size-table" id="size-change"></table></div>
+              <h4>What the numbers are based on</h4><ul id="size-basis"></ul>
+              <h4>What they do not know</h4><ul id="size-unknown"></ul>
+            </div>
+            <div id="size-charts"><h4>Two limits on one line</h4><div id="size-axis"></div><h4>The shorter bar wins</h4><div id="size-bars"></div><h4>What fits</h4><div id="size-map"></div></div>
+          </div>
+          <details id="size-how"><summary>How it is calculated</summary><ol id="size-steps"></ol></details>
+        </div>
+      </div></section>
+    </div>
   </div>
 
   <!-- ============================ HOLDINGS ============================ -->
   <div role="tabpanel" id="panel-holdings" aria-labelledby="tab-holdings" hidden>
-    <section class="card" aria-labelledby="map-label">
+    <section class="card ho" aria-labelledby="map-label">
       <div class="card-head">
         <span class="card-title" id="map-label">Portfolio map</span>
-        <span class="hint">where the money sits and what it is doing; click a tile to open the company</span>
-        <div class="viz-seg" id="map-colour" role="group" aria-label="Tile colour">
+        <span class="hint" id="map-hint"></span>
+        <div class="viz-seg" id="map-form" role="group" aria-label="Form">
+          <button type="button" data-v="map">Map</button><button type="button" data-v="bars">Bars</button><button type="button" data-v="prices">Prices</button>
+        </div>
+        <div class="viz-seg" id="map-colour" role="group" aria-label="Colour">
           <button type="button" data-v="profit">Profit</button><button type="button" data-v="drift">Drift</button>
         </div>
-        <div class="viz-seg" id="map-size" role="group" aria-label="Tile size">
+        <div class="viz-seg" id="map-size" role="group" aria-label="Size and order">
           <button type="button" data-v="value">By value</button><button type="button" data-v="profit">By profit</button>
         </div>
       </div>
-      <p class="empty-note" id="map-empty" hidden>Nothing priced yet. Record a buy and fetch prices.</p>
-      <div class="map-body" id="map-body">
-        <div class="map" id="map"></div>
-        <aside class="map-side" id="map-side"></aside>
-      </div>
-      <div class="map-foot">
-        <span class="num" id="map-low"></span><i id="map-scale"></i><span class="num" id="map-high"></span>
-        <span class="viz-note" id="map-note"></span>
+      <p class="empty-note" id="map-empty" hidden></p>
+      <div id="map-body">
+        <div class="ho-body">
+          <div class="ho-stage" id="ho-stage"><i class="ho-zero"></i></div>
+          <aside class="ho-side" id="ho-side"></aside>
+        </div>
+        <div class="ho-day" id="map-day"></div>
+        <div class="ho-foot">
+          <span class="ho-scale"><span class="num" id="map-low"></span><i id="map-scale"></i><span class="num" id="map-high"></span></span>
+          <span class="viz-note" id="map-note"></span>
+        </div>
+        <div class="w-key ho-key" id="map-key"></div>
       </div>
     </section>
 
-    <section class="card" aria-labelledby="cards-label">
-      <div class="card-head">
-        <span class="card-title" id="cards-label">Every company against your price</span>
-        <span class="hint" id="cards-hint"></span>
-      </div>
-      <p class="empty-note" id="cards-empty" hidden></p>
-      <div class="pcards" id="cards"></div>
-      <div class="w-key" id="cards-key">
-        <span><i class="k-line"></i>price</span><span><i class="k-line dash"></i>your average price on each day</span>
-        <span><i class="k-area up"></i>above what you paid</span><span><i class="k-area down"></i>below</span>
-        <span><svg class="viz-mark buy" viewBox="0 0 14 14"><path d="M7 1.5L13 11.5H1Z"/></svg>a buy</span>
-        <span><svg class="viz-mark sell" viewBox="0 0 14 14"><path d="M7 12.5L13 2.5H1Z"/></svg>a sale</span>
-        <span id="cards-note"></span>
+    <section class="card ho ho-story" id="ho-story" aria-labelledby="story-label">
+      <p class="ho-kick" id="story-label">How it got here, day by day</p>
+      <p class="hint" id="story-empty" hidden></p>
+      <div id="story-body">
+        <h2 class="ho-say" id="story-say"></h2>
+        <div class="ho-ctl">
+          <button type="button" class="btn" data-a="prev">Earlier moment</button>
+          <button type="button" class="btn" data-a="next">Later moment</button>
+          <button type="button" class="btn" data-a="play"></button>
+          <span class="ho-pick" id="story-pick"></span>
+        </div>
+        <div class="ho-chart" id="story-chart"><div class="ho-draw"></div><div class="ho-labs"></div></div>
+        <div class="ho-day" id="story-day"></div>
+        <p class="viz-note" id="story-note"></p>
       </div>
     </section>
   </div>
 
   <!-- ========================== TRANSACTIONS ========================== -->
   <div role="tabpanel" id="panel-tx" aria-labelledby="tab-tx" hidden>
-    <section class="card" aria-labelledby="tx-label">
+    <div class="ldg-top">
+      <button type="button" class="btn btn-primary" id="btn-record-tx">Record transaction…</button>
+      <button type="button" class="btn" id="btn-import-xtb">Import XTB statement…</button>
+      <button type="button" class="btn" id="btn-undo-tx" aria-describedby="tx-last" disabled>Undo last change</button>
+      <span class="hint" id="tx-last"></span>
+    </div>
+    <div class="banner" id="tx-oversold" role="status" hidden></div>
+    <section class="card ldg" aria-labelledby="tx-label">
       <div class="card-head">
-        <span class="card-title" id="tx-label">Transactions</span>
+        <h2 class="card-title" id="tx-label">Transactions</h2>
         <span class="hint">buys, sells and splits are the only source of truth; shares, average price and realised profit are folded out of this list every time the app opens</span>
       </div>
-      <div class="table-scroll">
-        <table class="tx">
-          <thead>
-            <tr>
-              <th scope="col" data-sort="tx" data-key="date">Date</th>
-              <th scope="col" data-sort="tx" data-key="kind">Type</th>
-              <th scope="col" data-sort="tx" data-key="ticker">Ticker</th>
-              <th scope="col" data-sort="tx" data-key="shares">Shares</th>
-              <th scope="col" data-sort="tx" data-key="price">Price</th>
-              <th scope="col" data-sort="tx" data-key="fee">Commission</th>
-              <th scope="col" data-sort="tx" data-key="amount">Amount</th>
-              <th scope="col"><span class="sr-only">Remove</span></th>
-            </tr>
-          </thead>
-          <tbody id="tx-tbody"></tbody>
-        </table>
+      <div class="ldg-bar" id="tx-bar">
+        <div class="viz-seg" role="group" aria-label="Show as">
+          <button type="button" data-view="table" aria-pressed="true">Table</button><button type="button" data-view="line" aria-pressed="false">On the price line</button>
+        </div>
+        <div class="ldg-chips" id="tx-chips" role="group" aria-label="Company"></div>
       </div>
-      <div class="editor-foot">
-        <button class="btn btn-primary" id="btn-record-tx">Record transaction…</button>
-        <button class="btn" id="btn-import-xtb">Import XTB statement…</button>
-        <input type="file" id="import-file" accept=".xlsx" hidden>
-        <span class="hint" id="tx-note"></span>
+      <div class="ldg-stage" id="tx-stage">
+        <div class="table-scroll ldg-frame" id="tx-frame" tabindex="0" role="region" aria-labelledby="tx-label">
+          <table class="tx ldg-tab">
+            <thead>
+              <tr>
+                <th scope="col" data-sort="tx" data-key="date">Date</th>
+                <th scope="col" data-sort="tx" data-key="kind">Type</th>
+                <th scope="col" data-sort="tx" data-key="ticker">Ticker</th>
+                <th scope="col" data-sort="tx" data-key="shares">Shares</th>
+                <th scope="col" data-sort="tx" data-key="price">Price</th>
+                <th scope="col" data-sort="tx" data-key="fee">Commission</th>
+                <th scope="col" data-sort="tx" data-key="amount">Amount</th>
+                <th scope="col">Shares held</th>
+                <th scope="col">Average price</th>
+                <th scope="col" class="l">Note</th>
+                <th scope="col"><span class="sr-only">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody id="tx-tbody"></tbody>
+          </table>
+        </div>
+        <div class="ldg-line" id="tx-line" hidden>
+          <div class="ldg-lanes" id="tx-lanes"><svg aria-hidden="true"></svg></div>
+          <p class="hint ldg-key">
+            <span><svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" class="ldg-close"/></svg> daily close</span>
+            <span><svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" class="ldg-avg" stroke-dasharray="6 4"/></svg> your average price after each trade</span>
+            <span id="tx-line-note" role="status"></span>
+          </p>
+        </div>
       </div>
+      <p class="hint ldg-note" id="tx-note" hidden></p>
     </section>
   </div>
 
@@ -1091,6 +987,8 @@
           <select class="period-select" id="perf-method" aria-label="How the return is compared">
             <option value="twr">Time-weighted (TWR)</option>
             <option value="xirr">Same payments (XIRR)</option>
+            <option value="paid">On the money paid in</option>
+            <option value="ahead">Ahead of the risk</option>
           </select></span>
         <span class="hint" id="perf-hint"></span>
       </div>
@@ -1101,6 +999,43 @@
         </div>
         <div class="perf-legend" id="perf-legend"></div>
         <p class="hint" id="perf-note"></p>
+      </div>
+    </section>
+    <section class="card" id="risk-card" aria-labelledby="risk-label" hidden>
+      <div class="card-head">
+        <span><span class="card-title" id="risk-label">Return for the risk</span>
+          <select class="period-select" id="perf-risk" aria-label="Index beta and alpha are measured against">
+            <option value="SMH">against SMH</option>
+            <option value="NASDAQ 100">against NASDAQ 100</option>
+            <option value="S&amp;P 500">against S&amp;P 500</option>
+          </select></span>
+        <span class="hint">was the result worth the swings, or would the index with some cash have done as well</span>
+      </div>
+      <div class="perf-body">
+        <div class="ways-scroll">
+          <table class="ways">
+            <thead><tr><td></td><th scope="col">You</th><th scope="col" id="ways-index"></th><th scope="col" id="ways-risk"></th></tr></thead>
+            <tbody>
+              <tr id="ways-paid"><th scope="row">On the money paid in <span class="help" title="Profit divided by the money you paid in. Money from a sale that went into the next buy is counted once. It does not know how long the money was in.">?</span></th></tr>
+              <tr id="ways-xirr"><th scope="row">A year, by payment dates (XIRR) <span class="help" title="The yearly rate a savings account would need to turn the same payments, on the same days, into today's value. Your picks and the timing of your payments together.">?</span></th></tr>
+              <tr id="ways-twr"><th scope="row">The picks alone (TWR) <span class="help" title="Each day's return, multiplied together since the first purchase. How much you paid in and when does not count, so it can be up while you are down.">?</span></th></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint" id="ways-note"></p>
+        <div class="risk-tiles">
+          <div><div class="kpi-label">Beta today <span class="help" title="How far your portfolio moves when the index moves 1%. Each company's beta is the covariance of its daily returns with the index, divided by the variance of the index. Yours is their average, weighted by what each is worth now.">?</span></div><div class="kpi-value" id="risk-beta"></div><div class="kpi-sub" id="risk-beta-sub"></div></div>
+          <div><div class="kpi-label">Alpha, a year <span class="help" title="Your average daily return over the risk-free rate, minus beta times that of the index, carried to a year. It judges what you really held, so it uses your history and not today's companies. The range is two standard errors each way.">?</span></div><div class="kpi-value" id="risk-alpha"></div><div class="kpi-sub" id="risk-alpha-sub"></div></div>
+          <div><label class="kpi-label risk-if"><span id="risk-if-index"></span> <input type="number" id="risk-if" value="30" step="5" inputmode="decimal"> % a year</label><div class="kpi-value" id="risk-bar"></div><div class="kpi-sub" id="risk-bar-sub"></div></div>
+        </div>
+        <div class="ways-scroll" id="beta-wrap">
+          <table class="ways betas">
+            <thead><tr><th scope="col">Company</th><th scope="col">Weight</th><th scope="col">Beta</th><td class="beta-bar"></td><th scope="col">Weight × beta</th></tr></thead>
+            <tbody id="beta-rows"></tbody>
+            <tfoot><tr><th scope="row">Portfolio</th><td class="num">100%</td><td></td><td class="beta-bar"></td><td class="num" id="beta-sum"></td></tr></tfoot>
+          </table>
+        </div>
+        <p class="hint" id="risk-note"></p>
       </div>
     </section>
     <section class="card" aria-labelledby="val-label">
@@ -1138,23 +1073,15 @@
         <span class="card-title" id="watch-label">Watchlist</span>
         <span class="hint">companies you have researched but do not hold — read from your research folder, never typed here; buying one moves it to the holdings</span>
       </div>
-      <div class="table-scroll">
-        <table class="positions watch">
-          <thead>
-            <tr>
-              <th aria-hidden="true"></th>
-              <th scope="col" data-sort="watch" data-key="name">Company</th>
-              <th scope="col" data-sort="watch" data-key="price">Last price</th>
-              <th scope="col" data-sort="watch" data-key="thesis">Thesis</th>
-              <th scope="col" data-sort="watch" data-key="review">Next review</th>
-              <th scope="col" data-sort="watch" data-key="analysed">Last analysed</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody id="watch-tbody"></tbody>
-        </table>
+      <div class="wl-top">
+        <div class="wl-by"><span class="wl-lab" id="watch-by-label">Group by</span>
+          <div class="viz-seg" id="watch-by" role="group" aria-labelledby="watch-by-label"></div></div>
+        <p class="wl-help"><b>Results</b>: the day the company reports. <b>Thesis review</b>: the day your analysis says to check the thesis again. Two separate dates, both read from the company’s profile.</p>
       </div>
-      <p class="filenote" id="watch-note"></p>
+      <div class="wl-cols" id="watch-cols" role="group" aria-label="Order"></div>
+      <div id="watch-rows"></div>
+      <p class="wl-foot" id="watch-foot"><span id="watch-error" role="alert"></span> <span id="watch-held"></span>
+        <button type="button" class="linklike" id="watch-toggle-hidden" aria-controls="watch-rows" hidden></button></p>
     </section>
   </div>
 
@@ -1166,154 +1093,18 @@
 
   <!-- ============================ CALENDAR ============================ -->
   <div role="tabpanel" id="panel-cal" aria-labelledby="tab-cal" hidden>
-    <section class="card" aria-labelledby="cal-label">
-      <div class="card-head">
-        <span class="card-title" id="cal-label">Earnings calendar</span>
-        <span class="hint">the next report of every researched company, held or watched — the date comes from its profile</span>
-      </div>
-      <div class="cal-bar">
-        <button type="button" class="btn" id="cal-prev" aria-label="Previous">‹</button>
-        <button type="button" class="btn" id="cal-today">Today</button>
-        <button type="button" class="btn" id="cal-next" aria-label="Next">›</button>
-        <span class="cal-title" id="cal-title" aria-live="polite"></span>
-        <div class="demo-toggle" id="cal-views" role="group" aria-label="Calendar view">
-          <button type="button" data-view="day" aria-pressed="false">Day</button>
-          <button type="button" data-view="week" class="active" aria-pressed="true">Week</button>
-          <button type="button" data-view="month" aria-pressed="false">Month</button>
-        </div>
-      </div>
-      <div id="cal-grid" class="cal-grid week"></div>
-      <p class="filenote" id="cal-note"></p>
+    <div class="cal-tiles" id="cal-tiles"></div>
+    <section class="card cal-foot" aria-label="Next report and key">
+      <p id="cal-next"></p>
+      <p class="cal-keys"><span><i class="cal-mark held"></i>held</span><span><i class="cal-mark"></i>watched</span><span><i class="cal-line"></i>confirmed</span><span><i class="cal-line est"></i>estimate</span></p>
     </section>
+    <p class="sr-only" id="cal-live" aria-live="polite"></p>
   </div>
 
   <!-- ============================= COMPANY ============================ -->
   <div role="tabpanel" id="panel-company" aria-labelledby="tab-company" hidden></div>
 
 </main>
-
-<dialog id="dlg-buy" aria-labelledby="dlg-buy-title">
-  <form method="dialog">
-    <div class="dlg-head">
-      <h2 id="dlg-buy-title">Buy company</h2>
-      <button type="button" class="btn" id="buy-close" aria-label="Close">✕</button>
-    </div>
-    <div class="dlg-body">
-      <div class="field">
-        <label for="buy-ticker">Ticker</label>
-        <input type="text" id="buy-ticker" list="buy-tickers" autocomplete="off"
-               placeholder="AAPL" required>
-        <datalist id="buy-tickers"></datalist>
-      </div>
-      <div class="field">
-        <label for="buy-qty">Quantity</label>
-        <input type="number" id="buy-qty" step="any" min="0" placeholder="0.0000" required>
-      </div>
-      <div class="field">
-        <label for="buy-price">Price paid, per share</label>
-        <input type="number" id="buy-price" step="any" min="0" placeholder="0.00" required>
-      </div>
-      <div class="field">
-        <label for="buy-date">Date</label>
-        <input type="date" id="buy-date">
-      </div>
-      <div class="field">
-        <label for="buy-name">Company <span class="hint">optional</span></label>
-        <input type="text" id="buy-name" placeholder="only needed for a new ticker">
-      </div>
-      <p class="buy-effect full" id="buy-effect"></p>
-    </div>
-    <div class="dlg-foot">
-      <span class="hint" id="buy-error"></span>
-      <button type="button" class="btn" id="buy-cancel">Cancel</button>
-      <button class="btn btn-buy-go" id="buy-ok" value="ok">Buy</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="dlg-sell" aria-labelledby="dlg-sell-title">
-  <form method="dialog">
-    <div class="dlg-head">
-      <h2 id="dlg-sell-title">Sell company</h2>
-      <button type="button" class="btn" id="sell-close" aria-label="Close">✕</button>
-    </div>
-    <div class="dlg-body">
-      <div class="field">
-        <label for="sell-ticker">Ticker</label>
-        <!-- A select, not the Buy dialog's free-text box with a datalist: you
-             can only sell what you hold, so the field offers exactly that. -->
-        <select id="sell-ticker" required></select>
-      </div>
-      <div class="field">
-        <label for="sell-qty">Quantity</label>
-        <input type="number" id="sell-qty" step="any" min="0" placeholder="0.0000" required>
-      </div>
-      <div class="field">
-        <label for="sell-price">Price received, per share</label>
-        <input type="number" id="sell-price" step="any" min="0" placeholder="0.00" required>
-      </div>
-      <div class="field">
-        <label for="sell-date">Date</label>
-        <input type="date" id="sell-date">
-      </div>
-      <p class="buy-effect full" id="sell-effect"></p>
-    </div>
-    <div class="dlg-foot">
-      <span class="hint" id="sell-error"></span>
-      <button type="button" class="btn" id="sell-cancel">Cancel</button>
-      <button class="btn btn-sell-go" id="sell-ok" value="ok">Sell</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="dlg-tx" aria-labelledby="dlg-tx-title">
-  <form method="dialog">
-    <div class="dlg-head">
-      <h2 id="dlg-tx-title">Record transaction</h2>
-      <button class="btn" value="cancel" formnovalidate>Close</button>
-    </div>
-    <div class="dlg-body">
-      <div class="field">
-        <label for="tx-type">Type</label>
-        <select id="tx-type">
-          <option value="buy">Buy</option>
-          <option value="sell">Sell</option>
-          <option value="split">Split</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="tx-ticker">Ticker</label>
-        <input type="text" id="tx-ticker" list="tx-known" autocomplete="off" placeholder="NVDA">
-        <datalist id="tx-known"></datalist>
-      </div>
-      <div class="field" id="tx-field-shares">
-        <label for="tx-shares">Shares</label>
-        <input type="number" id="tx-shares" step="0.0001" min="0" placeholder="0.0000">
-      </div>
-      <div class="field" id="tx-field-price">
-        <label for="tx-price">Price (USD)</label>
-        <input type="number" id="tx-price" step="0.01" min="0" placeholder="0.00">
-      </div>
-      <div class="field" id="tx-field-fee">
-        <label for="tx-fee">Commission (optional)</label>
-        <input type="number" id="tx-fee" step="0.01" min="0" value="0">
-      </div>
-      <div class="field" id="tx-field-ratio" hidden>
-        <label for="tx-ratio">New shares per old share</label>
-        <input type="number" id="tx-ratio" step="0.0001" min="0" placeholder="10">
-      </div>
-      <div class="field">
-        <label for="tx-date">Date</label>
-        <input type="date" id="tx-date">
-      </div>
-      <p class="buy-effect full" id="tx-maths"></p>
-    </div>
-    <div class="dlg-foot">
-      <button class="btn" value="cancel" formnovalidate>Cancel</button>
-      <button class="btn btn-primary" id="tx-submit" value="ok">Record transaction</button>
-    </div>
-  </form>
-</dialog>
 
 <dialog id="dlg-company" aria-labelledby="dlg-company-title">
   <form method="dialog" id="company-form" novalidate>
@@ -1340,20 +1131,6 @@
       <span class="hint" id="company-error" role="alert"></span>
       <button type="button" class="btn" id="company-cancel">Cancel</button>
       <button class="btn btn-primary" id="company-ok">Add</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="dlg-import" aria-labelledby="dlg-import-title">
-  <form method="dialog">
-    <div class="dlg-head">
-      <h2 id="dlg-import-title">Import XTB statement</h2>
-    </div>
-    <div class="dlg-body" style="grid-template-columns:1fr;">
-      <pre id="dlg-import-body"></pre>
-    </div>
-    <div class="dlg-foot">
-      <button class="btn btn-primary" value="ok">Close</button>
     </div>
   </form>
 </dialog>
@@ -1395,6 +1172,8 @@
 
 <script src="/visuals.js"></script>
 <script src="/app.js"></script>
+<script src="/motion.js"></script>
+<script src="/trades.js"></script>
 <script src="/company.js"></script>
 <script src="/report.js"></script>
 <script src="/price.js"></script>
@@ -1403,7 +1182,6 @@
 <script src="/watchlist.js"></script>
 <script src="/calendar.js"></script>
 <script src="/news.js"></script>
-<script src="/chain-designs.js"></script>
 <script src="/chain.js"></script>
 <script src="/overview.js"></script>
 <script src="/holdings.js"></script>

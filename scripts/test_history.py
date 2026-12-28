@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
@@ -84,6 +85,17 @@ assert [(m["i"], m["shares"], m["price"]) for m in h["marks"]] == [(0, 20, 5.0)]
 r = history.series([tx("buy", 1, 10.0, "2026-01-05"), tx("sell", 1, 11.0, "2026-01-06"),
                     tx("buy", 2, 11.0, "2026-01-07", ticker="BBB")], {**flat, "BBB": flat["AAA"]}, {})
 assert list(r["holdings"]) == ["BBB"] and r["holdings"]["BBB"]["avg"] == [None, None, 11.0, 11.0], r["holdings"]
+
+# A company's beta comes from the days it shares with the index, at most two years back.
+days = [(date(2024, 1, 1) + timedelta(days=i)).isoformat() for i in range(1000)]
+index, twice = {days[0]: 100.0}, {days[0]: 50.0}
+for i, (a, b) in enumerate(zip(days, days[1:])):
+    move = 0.01 if i % 3 else -0.015
+    index[b] = index[a] * (1 + move)
+    twice[b] = twice[a] * (1 + (2 if b > days[-740] else -5) * move)      # another company, long ago
+got = history.betas({"TWO": twice, "NEW": {d: twice[d] for d in days[-20:]}}, {"IDX": index}, ["NEW", "TWO"])
+assert got["IDX"]["TWO"] == {"beta": 2.0, "days": history.BETA_DAYS}, got
+assert got["IDX"]["NEW"] == {"beta": None, "days": 19}, got
 
 # An empty ledger draws nothing.
 assert history.series([], {}, {})["dates"] == []

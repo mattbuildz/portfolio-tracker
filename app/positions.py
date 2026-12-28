@@ -46,7 +46,8 @@ def replay(transactions: list[dict]):
 
     Yields `(transaction, book, realised_delta)` where `book` is the running
     state of that company *after* the transaction — the same dict each time, so
-    copy it if you need to keep it.
+    copy it if you need to keep it. `book["short"]` is how many shares this
+    transaction tried to sell beyond what was held (0.0 for everything else).
     """
     books: dict[str, dict] = {}
     for _, tx in _order(transactions):
@@ -59,6 +60,7 @@ def replay(transactions: list[dict]):
         price = float(tx.get("price") or 0)
         fee = float(tx.get("fee") or 0)
         gain = 0.0
+        book["short"] = 0.0
 
         if kind == "buy":
             book["shares"] += qty
@@ -69,6 +71,8 @@ def replay(transactions: list[dict]):
             # Clamped rather than rejected: this runs over whatever is on disk,
             # including a file edited by hand. Validation belongs at the door,
             # not here — a fold that raises would take the whole app down.
+            if qty - book["shares"] > DUST:
+                book["short"] = qty - book["shares"]     # reported by oversold()
             qty = min(qty, book["shares"])
             avg = book["cost"] / book["shares"] if book["shares"] > DUST else 0.0
             # A broker that closes one named lot (XTB) takes that lot's cost out,
@@ -151,7 +155,57 @@ def running(transactions: list[dict]) -> dict[str, dict]:
             "avg_after": book["cost"] / book["shares"] if book["shares"] > DUST else 0.0,
             "realised": gain,
         }
+        if book["short"]:
+            out[tx["id"]]["short"] = book["short"]
     return out
+
+
+def oversold(transactions: list[dict]) -> list[dict]:
+    """The sales that sell more shares than were held when they happened.
+
+    The fold clamps them so the ledger always loads, which leaves realised
+    profit counted on fewer shares than the sale says. This is what tells the
+    reader which rows those are.
+    """
+    out = []
+    for tx, book, _ in replay(transactions):
+        if not book["short"]:
+            continue
+        qty = float(tx.get("shares") or 0)
+        out.append({"id": tx.get("id"), "ticker": str(tx["ticker"]).strip().upper(),
+                    "date": tx.get("date") or "", "shares": qty,
+                    "held": qty - book["short"], "short": book["short"]})
+    return out
+
+
+def newly_short(before: list[dict], after: list[dict]) -> list[dict]:
+    """The sales that come up short, or shorter, once `before` has become `after`."""
+    was = {s["id"]: s["short"] for s in oversold(before)}
+    return [s for s in oversold(after) if s["short"] > was.get(s["id"], 0.0) + DUST]
+
+
+def broken_by_removing(transactions: list[dict], tx_id: str) -> list[dict]:
+    """The sales that would come up short, or shorter, without this one row."""
+    return newly_short(transactions, [t for t in transactions if t.get("id") != tx_id])
+
+
+def effect(before: list[dict], after: list[dict], opening: float = 0.0) -> dict:
+    """What turning one ledger into the other moves, for the page to say out loud:
+    shares and average price per company as [was, is], the realised total, how many
+    rows that stay were recomputed, and the sales that no longer fit."""
+    old, sold = fold(before)
+    new, sells = fold(after)
+    none = {"shares": 0.0, "avg_price": 0.0}
+    companies = []
+    for ticker in sorted(set(old) | set(new)):
+        a, b = old.get(ticker, none), new.get(ticker, none)
+        if abs(a["shares"] - b["shares"]) > DUST or abs(a["avg_price"] - b["avg_price"]) > DUST:
+            companies.append({"ticker": ticker, "shares": [a["shares"], b["shares"]], "avg": [a["avg_price"], b["avg_price"]]})
+    was, now = running(before), running(after)
+    moved = lambda x, y: any(abs(x[k] - y[k]) > DUST for k in ("shares_after", "avg_after", "realised"))
+    return {"companies": companies, "realised": [sold + opening, sells + opening],
+            "later": sum(1 for i in was if i in now and moved(was[i], now[i])),
+            "sales": newly_short(before, after)}
 
 
 def can_sell(transactions: list[dict], ticker: str, qty: float) -> tuple[bool, float]:

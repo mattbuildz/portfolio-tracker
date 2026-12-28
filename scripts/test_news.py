@@ -229,6 +229,72 @@ news.refresh({"AVGO": "Broadcom Inc."})
 assert set(news.load_decisions()) == {_kept_id}
 news.save_decisions({})                                   # later checks start with nothing sorted
 
+# ---- a company no source covers is searched for by Claude -------------------------------------
+from datetime import timedelta
+import chat
+
+assert news.page_date('<meta content="2026-12-18T09:00:00Z" property="article:published_time">') == datetime(2026, 12, 18, 9, tzinfo=timezone.utc)
+assert news.page_date('{"datePublished": "2026-12-18T09:00:00.1234+0900"}') == datetime(2026, 12, 18, 0, tzinfo=timezone.utc)
+assert news.page_date('<meta name="date" content="2026-12-18">').day == 18
+assert news.page_date('<meta property="article:modified_time" content="2026-12-18">') is None and news.page_date("<p>18 December</p>") is None
+
+_now = datetime.now(timezone.utc)
+_dated = lambda days: f'<meta property="article:published_time" content="{(_now - timedelta(days=days)).isoformat()}">'
+_page = lambda days: "<html><head><title>Samsung wins a memory order</title>" + (_dated(days) if days is not None else "") + \
+    "</head><body><article><p>" + "Samsung Electronics said it won a memory order from a large customer this week. " * 20 + "</p></article></body></html>"
+fake.routes.clear()
+fake.add("finnhub.io/api/v1/company-news?symbol=AVGO", body=FINNHUB, headers={"content-type": "application/json"})
+fake.add("finnhub.io/api/v1/company-news", body="[]", headers={"content-type": "application/json"})
+fake.add("sec.gov/files/company_tickers.json", body=SEC_TICKERS)
+fake.add("good.example/", body=_page(2))
+fake.add("old.example/", body=_page(40))
+fake.add("undated.example/", body=_page(None))
+fake.add("paywall.example/", status=403)
+asked = []
+
+
+def search(message, stage):
+    asked.append((message, stage))
+    row = lambda host, headline="Samsung wins a memory order": {"headline": headline, "publisher": "Example Wire", "url": f"https://{host}/a"}
+    return "Here: " + json.dumps({"articles": [row("good.example"), row("good.example"), row("old.example"), row("undated.example"), row("paywall.example"),
+                                               row("news.google.com"), {"headline": "x", "url": "file:///etc/passwd"}, "not an article"]})
+
+
+both = {"AVGO": "Broadcom Inc.", "AMD": "AMD", "SAMSUNG": "Samsung Electronics Co., Ltd."}
+out = news.refresh(both, None, search)
+assert [s for _, s in asked] == ["search"] and "Samsung Electronics" in asked[0][0]          # AMD is quiet but files with the SEC: not searched
+assert asked[0][0].splitlines()[1:2] == ["Ticker: SAMSUNG"] and len(asked[0][0].splitlines()) == 3    # the name, the ticker and the dates; nothing else
+got = out["sources"]["search"]
+assert got["ok"] and got["count"] == 1 and got["companies"] == ["SAMSUNG"] and got["left_out"] == 6 and "items" not in got, got
+sam = [i for i in news.load_store()["items"].values() if i["ticker"] == "SAMSUNG"]
+assert len(sam) == 1 and sam[0]["origin"] == "search" and sam[0]["host"] == "good.example" and sam[0]["summary"].startswith("Samsung Electronics said")
+assert sam[0]["published"][:10] == (_now - timedelta(days=2)).date().isoformat()            # the page's own date
+n_calls = len(fake.calls)
+assert news.read_article(sam[0]["id"])["ok"] and len(fake.calls) == n_calls                  # the text is there already
+assert out["added"] >= 1 and news.refresh(both, None, search)["added"] == 0 and len(asked) == 1    # searched a moment ago: not again
+
+later = _now + timedelta(hours=news.SEARCH_AGAIN_HOURS + 1)
+res = {"finnhub": {"items": []}}
+assert news.search_uncovered(both, {"finnhub": {"items": [{"ticker": "SAMSUNG"}]}}, search, later) is None    # Finnhub knows it after all
+assert news.search_uncovered(both, res, search, later)["count"] == 0 and len(asked) == 2     # searched again; the known address is not taken twice
+r = news.search_uncovered(both, res, lambda *a: "no json here", later)
+assert r["ok"] is False and r["failed"] == ["SAMSUNG"] and r["companies"] == [] and "could not be read" in r["error"]
+many = {f"X{i}": f"Company {i}" for i in range(news.SEARCH_COMPANIES + 2)}
+r = news.search_uncovered(many, res, lambda *a: '{"articles": []}', later)
+assert len(r["companies"]) == news.SEARCH_COMPANIES and len(r["waiting"]) == 2 and r["ok"] and r["count"] == 0
+_status, chat.status = chat.status, lambda: {"ready": False, "installed": True, "message": "Not signed in."}
+r = news.search_uncovered(both, res, None, later)
+assert r["ok"] is False and r["error"] == "Not signed in." and r["failed"] == ["SAMSUNG"]
+chat.status = _status
+_map, news.cik_map = news.cik_map, lambda: (_ for _ in ()).throw(news.FetchError("SEC is down"))
+assert news.search_uncovered(both, res, search, later) is None                               # who files is unknown: nobody is searched for
+news.cik_map = _map
+cmd = news.stage_command("search")("/bin/claude")
+assert cmd[cmd.index("--tools") + 1] == "WebSearch" and cmd[cmd.index("--allowedTools") + 1] == "WebSearch"
+_st = news.load_store()
+_st["items"] = {k: v for k, v in _st["items"].items() if v["ticker"] != "SAMSUNG"}
+news.save_store(_st)                                      # later checks count what is stored
+
 # a second refresh while one runs is refused, and the lock is released afterwards
 assert news._REFRESH_LOCK.acquire(blocking=False)
 try:
@@ -565,7 +631,8 @@ assert news.find_missing([("AVGO", "b" * 16)], lambda *a: 1 / 0) == {}
 sel = {"by_ticker": {"AVGO": [({"id": "e1", "items": ["x"], "business": "high", "thesis": "low"}, ["x"])]}}
 sig = news.event_sig(sel["by_ticker"]["AVGO"][0][0])
 assert news.analyze_queue(sel, {"AVGO": {"basis": "headline_only", "event_sigs": [sig]}}) == ["AVGO"]
-assert news.analyze_queue(sel, {"AVGO": {"basis": "headline_only", "event_sigs": [sig], "searched": True}}) == []
-assert news.analyze_queue(sel, {"AVGO": {"basis": "full_text", "event_sigs": [sig]}}) == []
+assert news.analyze_queue(sel, {"AVGO": {"basis": "headline_only", "event_sigs": [sig], "searched": True, "depth": news.ANALYSIS_DEPTH}}) == []
+assert news.analyze_queue(sel, {"AVGO": {"basis": "full_text", "event_sigs": [sig], "depth": news.ANALYSIS_DEPTH}}) == []
+assert news.analyze_queue(sel, {"AVGO": {"basis": "full_text", "event_sigs": [sig]}}) == ["AVGO"]          # a verdict from before the longer analysis: once more
 
 print("test_news.py: ok")

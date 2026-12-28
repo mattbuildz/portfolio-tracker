@@ -1,0 +1,162 @@
+/* The Trades tab (trades.js): the ledger as a table and on the price lines, and its windows. */
+
+/* the actions stand above everything else on the tab */
+.ldg-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 14px; }
+.ldg-top .btn:not(.btn-primary):not([disabled]) { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.ldg-top .btn[disabled] { opacity: .55; cursor: default; }
+.ldg-top .hint { flex: 1 1 260px; min-width: 0; }
+.ldg-link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+
+.ldg { overflow: hidden; }
+.ldg h2 { margin: 0; }
+.ldg .card-head { gap: 4px 24px; }
+.ldg .card-head .card-title { flex: none; font-weight: 700; color: var(--ink); }
+.ldg .card-head > .hint { flex: 1 1 0; min-width: 0; white-space: normal; text-align: right; }
+.ldg-tag { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-weight: 700; }
+.ldg-tag i, .ldg-chip i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.ldg [data-k], .ldg-impact [data-k] { border-radius: 3px; }
+.ldg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 18px; }
+.ldg-bar[hidden] { display: none; }
+.ldg-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.ldg-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; border: 1px solid var(--line); background: var(--card); color: var(--body); border-radius: var(--radius-sm); padding: 5px 10px; font-size: 12px; font-weight: 600; }
+.ldg-chip .num { color: var(--muted); font-weight: 500; }
+.ldg-chip:hover { border-color: var(--blue); color: var(--ink); }
+.ldg-chip[aria-pressed="true"] { background: var(--blue-wash); border-color: var(--blue); color: var(--blue-ink); }
+.ldg-stage { border-top: 1px solid var(--line-soft); overflow: hidden; }
+.ldg-note { margin: 0; padding: 12px 18px; border-top: 1px solid var(--line-soft); }
+
+/* the exact table scrolls in its own frame, with the headings and the remove column in place */
+.ldg-frame { max-height: max(420px, calc(100vh - 330px)); overflow: auto; }
+.ldg-frame:focus-visible { outline-offset: -2px; }
+table.ldg-tab { width: 100%; }
+.ldg-tab th { position: sticky; top: 0; z-index: 2; background: var(--card); box-shadow: inset 0 -1px 0 var(--line); border-bottom: 0; white-space: nowrap; }
+.ldg-tab th[data-sort] { padding: 0; }
+.ldg-tab th[data-sort] .sort-btn { padding: 12px 14px; }
+.tx.ldg-tab th, .tx.ldg-tab td { padding: 9px 14px; }
+.tx.ldg-tab th[data-sort] { padding: 0; }
+.ldg-tab .l, .tx.ldg-tab th.l { text-align: left; }
+.ldg-tab td.run { color: var(--blue-ink); }
+.ldg-tab td.ldg-n { color: var(--muted); font-weight: 400; font-size: 12px; white-space: normal; min-width: 150px; max-width: 320px; overflow-wrap: anywhere; }
+.ldg-tab td.ldg-n b { display: block; color: var(--body); font-weight: 600; }
+.ldg-tab .hint { font-weight: 400; font-family: var(--sans); }
+.ldg-tab tbody tr[data-id] { cursor: pointer; }
+.ldg-tab td.tx-empty { white-space: normal; text-align: center; padding: 40px 24px; }
+.ldg-open { border: 0; background: none; padding: 0; margin: 0; color: inherit; font: inherit; }
+.ldg-tab tr:hover .ldg-open { color: var(--blue-ink); text-decoration: underline; text-underline-offset: 2px; }
+.ldg-tab th:last-child, .ldg-tab td.strike { position: sticky; right: 0; background: var(--card); }
+.ldg-tab th:last-child { z-index: 3; }
+.ldg-tab tbody tr:hover td.strike { background: var(--sunken); }
+.ldg-ghost { position: fixed; z-index: 60; pointer-events: none; margin: 0; background: var(--card); }
+table.tx.ldg-ghost { table-layout: fixed; min-width: 0; }
+.ldg-ghost td, .ldg-ghost td.strike { position: static; background: var(--red-wash); }
+.ldg-plate { position: fixed; z-index: 55; pointer-events: none; background: var(--blue-wash); border: 1px solid var(--line); border-radius: 8px; }
+
+/* on the price line */
+.ldg-line { padding: 0 18px 14px; }
+.ldg-lanes { position: relative; }
+.ldg-lanes > svg { position: absolute; left: 0; top: 0; }
+.ldg-lanes .ax path { stroke: var(--line-soft); }
+.ldg-lanes text { font: 500 11px var(--mono); fill: var(--muted); }
+.ldg-lanes .ax text { text-anchor: middle; }
+.ldg-lanes .hi, .ldg-lanes .lo { text-anchor: end; }
+.ldg-lanes .rule { stroke: var(--line); fill: none; }
+.ldg-close { fill: none; stroke: color-mix(in srgb, var(--muted) 65%, transparent); stroke-width: 1.4; stroke-linejoin: round; }
+.ldg-avg { fill: none; stroke: var(--ink); stroke-width: 1.8; }
+.ldg-lane { position: absolute; left: 0; top: 0; padding: 12px 0; display: grid; gap: 1px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.ldg-lane small { font-size: 12px; margin-bottom: 4px; padding-right: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ldg-lane .num { color: var(--ink); font-weight: 600; }
+.ldg-lane .gain, .ldg-lane .gain .num { color: var(--teal); }
+.ldg-lane .loss, .ldg-lane .loss .num { color: var(--red); }
+.ldg-lane.flat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 10px; }
+.ldg-lane.flat small { margin: 0; flex: 1 0 60%; }
+.ldg-mark { position: absolute; left: 0; top: 0; margin: -11px 0 0 -24px; min-width: 48px; height: 22px; padding: 0 6px; border-radius: 11px; font: 700 11.5px/20px var(--mono); border: 1.5px solid var(--card); color: var(--blue-ink); background: var(--blue-wash); box-shadow: 0 0 0 1px var(--blue); }
+.ldg-mark.sell { color: var(--red); background: var(--red-wash); box-shadow: 0 0 0 1px var(--red); }
+.ldg-mark.split, .ldg-mark.income { color: var(--body); background: var(--sunken); box-shadow: 0 0 0 1px var(--muted); }
+.ldg-mark.dot { width: 13px; min-width: 0; height: 13px; padding: 0; margin: -6.5px 0 0 -6.5px; background: var(--blue); box-shadow: none; }
+.ldg-mark.dot.sell { background: var(--red); }
+.ldg-mark.dot.split, .ldg-mark.dot.income { background: var(--muted); }
+.ldg-mark.short { box-shadow: 0 0 0 2.5px var(--amber); }
+.ldg-mark.dot span { display: none; }
+.ldg-mark:hover, .ldg-mark:focus-visible { z-index: 3; }
+.ldg-key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 10px 0 0; }
+
+/* what a change moved: one bar, on whichever tab it was made */
+.ldg-impact { position: fixed; z-index: 80; left: 50%; bottom: 20px; transform: translate(-50%, 0); width: min(860px, calc(100vw - 28px)); display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 18px; background: var(--card); color: var(--body); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-pop); font-size: 13px; }
+.ldg-impact[hidden] { display: none; }
+.ldg-impact:focus { outline: 0; }
+.ldg-impact > div { flex: 1; min-width: 0; }
+.ldg-impact strong, .ldg-impact b { color: var(--ink); }
+.ldg-impact p { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 2px 18px; }
+.ldg-i .was { color: var(--muted); }
+.ldg-i.ldg-warn { color: var(--amber-ink); font-weight: 600; }
+.ldg-shut { border: 0; background: transparent; color: var(--muted); width: 30px; height: 30px; border-radius: 6px; flex: none; }
+.ldg-shut:hover { background: var(--sunken); color: var(--ink); }
+
+/* windows */
+.ldg-win { font-size: 13.5px; }
+.ldg-win h3 { font: 700 15px/1.3 var(--head); color: var(--ink); margin: 22px 0 6px; }
+.ldg-win p { margin: 0 0 12px; line-height: 1.5; }
+.ldg-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+.ldg-win .full { grid-column: 1 / -1; }
+.ldg-win .field[hidden] { display: none; }
+.ldg-win .field input, .ldg-win .field select, .ldg-win .field textarea { width: 100%; }
+.ldg-win .field textarea { font: 500 13.5px/1.45 var(--sans); color: var(--ink); padding: 9px 12px; border: 0; border-radius: var(--radius-sm); background: var(--sunken); resize: vertical; }
+.ldg-win .field textarea:focus { outline: 0; background: var(--card); box-shadow: 0 0 0 2px var(--blue), 0 0 0 5px var(--blue-wash); }
+.ldg-win .field input[type="file"] { font: 500 13px var(--sans); color: var(--body); }
+.ldg-win label .hint { font-weight: 400; }
+.ldg-win .buy-effect { margin: 0; }
+.ldg-win .ldg-i { display: block; }
+.ldg-win span.ldg-diff:not(:empty) { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ldg-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.ldg-win .ldg-err { color: var(--red); font-weight: 600; margin: 10px 0 0; }
+.ldg-win p.ldg-err:empty { display: none; }
+.ldg-log { margin: 14px 0 0; padding: 14px 16px; max-height: 40vh; overflow: auto; background: var(--sunken); border-radius: var(--radius-sm); font: 500 12.5px/1.55 var(--mono); color: var(--body); white-space: pre-wrap; }
+.ldg-facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+.ldg-facts div { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); min-width: 0; }
+.ldg-facts dt { color: var(--muted); flex: none; }
+.ldg-facts dd { margin: 0; color: var(--ink); font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.ldg-facts .gain { color: var(--teal); }
+.ldg-facts .loss { color: var(--red); }
+
+/* one trade, then and now */
+.ldg-cmp { width: 100%; border-collapse: collapse; margin: 4px 0 6px; font-size: 13px; table-layout: fixed; }
+.ldg-cmp th, .ldg-cmp td { padding: 9px 10px; vertical-align: top; text-align: right; border-bottom: 1px solid var(--line-soft); }
+.ldg-cmp thead th { font-size: 11.5px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding-top: 4px; }
+.ldg-cmp th:first-child { width: 22%; text-align: left; padding-left: 0; color: var(--ink); font-weight: 600; }
+.ldg-cmp th:last-child, .ldg-cmp td.ldg-ch { width: 12%; padding-right: 0; }
+.ldg-cmp td.l { text-align: left; }
+.ldg-cmp b { color: var(--ink); font-size: 14.5px; }
+.ldg-cmp small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.45; font-weight: 400; color: var(--muted); }
+.ldg-cmp a, .ldg-how a { color: var(--blue-ink); text-decoration: underline; text-underline-offset: 2px; }
+.ldg-ch { color: var(--body); font-weight: 600; }
+.ldg-ch.gain { color: var(--teal); }
+.ldg-ch.loss { color: var(--red); }
+.ldg-win .ldg-msg { color: var(--body); }
+.ldg-win .ldg-warnbox { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--amber-wash); color: var(--amber-ink); font-size: 13px; }
+.ldg-how { font-size: 12.5px; margin-bottom: 18px; }
+.ldg-how summary { cursor: pointer; color: var(--blue-ink); font-weight: 600; padding: 4px 0; }
+.ldg-how h4 { margin: 10px 0 2px; font-size: 12.5px; color: var(--ink); }
+.ldg-how ul { margin: 0; padding-left: 18px; line-height: 1.6; }
+.ldg-plan { padding: 14px 16px; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ldg-saveline { display: flex; align-items: center; gap: 14px; }
+.ldg-saveline .hint.ldg-err { margin: 0; }
+
+@media (max-width: 1200px) { .tx.ldg-tab th:not([data-sort]), .tx.ldg-tab td, .ldg-tab th[data-sort] .sort-btn { padding-left: 7px; padding-right: 7px; } .tx.ldg-tab td:first-child, .ldg-tab th:first-child .sort-btn { padding-left: 14px; } }
+@media (max-width: 860px) { .ldg-impact { bottom: 74px; } }
+@media (max-width: 620px) {
+  .ldg .card-head { flex-direction: column; align-items: flex-start; }
+  .ldg .card-head > .hint { text-align: left; flex: none; }
+  .ldg-chips { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding: 1px; }
+  .ldg-win { padding: 18px 16px; }
+  .ldg-facts { grid-template-columns: 1fr; }
+  .ldg-impact { flex-wrap: wrap; }
+  .ldg-impact > div { flex: 1 0 100%; }
+  /* the name of a figure takes a line of its own, so the three columns stay readable */
+  .ldg-cmp thead tr, .ldg-cmp tbody tr { display: grid; grid-template-columns: 1fr 1fr 64px; border-bottom: 1px solid var(--line-soft); }
+  .ldg-cmp th, .ldg-cmp td { border-bottom: 0; padding: 4px 6px 8px 0; }
+  .ldg-cmp th:first-child { width: auto; grid-column: 1 / -1; padding: 8px 0 0; }
+  .ldg-cmp thead th:first-child { display: none; }
+  .ldg-cmp th:last-child, .ldg-cmp td.ldg-ch { width: auto; }
+  .ldg-cmp td.l { grid-column: 1 / -1; }
+  .ldg-cmp tbody th small { display: inline; margin-left: 6px; }
+}

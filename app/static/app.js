@@ -78,11 +78,13 @@ async function api(path, body) {
     ? {}
     : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const payload = await res.json();
-  if (!res.ok) throw new Error(payload.error || res.statusText);
+  if (!res.ok || payload.http_status) throw new Error(payload.error || res.statusText);   // http_status: an error after a slow answer had begun (server.py)
   return payload;
 }
 
 function adopt(payload, opts) {
+  // A target changed a moment ago and not sent yet outlives an answer to something else, such as a price fetch.
+  const unsaved = saveTimer && SERVER && SERVER.active === payload.active;
   SERVER = payload;
   const held = Object.fromEntries(POSITIONS.map(p => [p.t, p]));
   POSITIONS = payload.holdings.map((h, i) => ({
@@ -90,7 +92,7 @@ function adopt(payload, opts) {
     name: h.name || h.ticker,
     s: h.shares,
     c: h.avg_price,
-    target: h.target,
+    target: unsaved && held[h.ticker] ? held[h.ticker].target : h.target,
     parked: Boolean(h.parked),
     basisFx: h.basis_fx,
     price: h.price,
@@ -187,15 +189,6 @@ const POSITION_COLUMNS = {
   weight: { get: r => (r.w !== null && r.w !== undefined ? r.w : null) },
   drift:  { get: r => (r.priced && !r.parked ? r.d : null) },
 };
-const TX_COLUMNS = {
-  date:   { get: t => t.date || "", text: true },
-  kind:   { get: t => t.kind, text: true },
-  ticker: { get: t => t.ticker, text: true },
-  shares: { get: t => (t.kind === "split" ? t.ratio : t.kind === "income" ? null : t.shares) },
-  price:  { get: t => (t.kind === "split" || t.kind === "income" ? null : t.price) },
-  fee:    { get: t => (t.kind === "split" || t.kind === "income" ? null : t.fee || 0) },
-  amount: { get: t => (t.kind === "split" ? null : t.kind === "income" ? t.amount : (t.shares || 0) * (t.price || 0)) },
-};
 /* ---------- derived state (prototype) ---------- */
 function computed() {
   const rows = POSITIONS.map(p => {
@@ -242,120 +235,15 @@ const scopeKey = () => (allocWithBonds || !SERVER.holdings.some(h => h.parked) ?
 const realisedNow = () => (scopeKey() === "all" ? SERVER.realised : (SERVER.realised_by_scope || {}).equities) || 0;
 const realisedCounted = () => ((SERVER.realised_by_scope || {})[scopeKey()]) || 0;
 
-/* ---------- Overall profit, total return, CAGR ---------- */
-/* Computed by the server (returns.py) from the ledger and the latest prices, so
-   it moves with every fetch. This only chooses which period to show. */
-function renderReturns() {
-  const scoped = (SERVER.returns || {})[scopeKey()] || {};
-  const r = scoped[returnPeriod] || scoped.max;
-  const sel = $("return-period");
-  if (sel.value !== returnPeriod) sel.value = returnPeriod;
-  // A line break is allowed after a minus and inside a date, so those are held together.
-  const setSub = (id, text) => {
-    $(id).innerHTML = esc(text).replace(/[−+]\$?\d[\d,.]*%?|\d{4}-\d\d-\d\d/g, '<span class="nb">$&</span>');
-  };
-
-  const tone = (el, n) => {
-    el.classList.toggle("gain", n !== null && n >= 0);
-    el.classList.toggle("loss", n !== null && n < 0);
-  };
-  const parkedNow = new Set(SERVER.holdings.filter(h => h.parked).map(h => h.ticker));
-  const left = (SERVER.returns_left_out || []).filter(t => scopeKey() === "all" || !parkedNow.has(t));
-  const leftNote = left.length ? " · excludes unpriced: " + left.join(", ") : "";
-  const profit = r ? r.profit : null;
-
-  tickTo($("kpi-overall"), profit, v => money(v, true));
-  tone($("kpi-overall"), profit);
-  setSub("kpi-overall-sub", profit === null
-    ? (r && r.note ? r.note : "nothing bought yet")
-    : "realised " + money(realisedCounted(), true) + " · unrealised " +
-      money(profit - realisedCounted() - (r.income || 0), true) +
-      (r.income ? " · income " + money(r.income, true) : "") + leftNote);
-
-  const ret = r ? r.return_pct : null;
-  tickTo($("kpi-return"), ret, v => pct(v, 2));
-  tone($("kpi-return"), ret);
-  setSub("kpi-return-sub", ret === null
-    ? ""
-    : "on " + money(r.invested) + " paid in · since " + r.since +
-      (r.clamped ? " (history is shorter than the period)" : ""));
-
-  const simple = cagrMethod === "simple", twr = cagrMethod === "twr";
-  if ($("cagr-method").value !== cagrMethod) $("cagr-method").value = cagrMethod;
-  // TWR needs daily closes, which overview.js loads after the page is drawn; it
-  // calls back here when they arrive. `days` is null for a window inside the history.
-  const loading = typeof twrYearly !== "function" || ovBusy;
-  const curve = twr && !loading && ovData && ovData.dates.length ? ovData : null;
-  const line = curve && r ? twrYearly(curve, r.days === null ? r.since : null) : null;
-  const cagr = twr ? (line ? line.pct : null) : r ? (simple ? r.cagr_simple_pct : r.cagr_pct) : null;
-  const days = line ? line.days : r ? r.days : null;
-  tickTo($("kpi-cagr"), cagr, v => pct(v, 1));
-  tone($("kpi-cagr"), cagr);
-  let sub = "per year";
-  if (twr && !curve) {
-    sub = loading ? "loading price history…" : ovError ? "price history is not available right now" : "needs a purchase of a listed company";
-  } else if (twr && cagr === null) {
-    sub = "under 30 days of history — too short to annualise";
-  } else if (cagr === null) {
-    sub = r && r.note ? r.note : "needs a purchase and a price";
-  } else if (days < 365) {
-    sub = "annualised from " + (days / 30.4).toFixed(1) + " months — read as indicative";
-  } else {
-    sub = "per year over " + (days / 365).toFixed(1) + " years";
+/* ---------- above the tabs ----------
+   The portfolio's name, its buttons, and the Equities / With bonds switch in the
+   top bar, which decides for the whole page whether parked bonds are counted. */
+function renderHeader(state) {
+  $("alloc-mode").hidden = !state.hasParked;
+  for (const [id, on] of [["alloc-equities", !state.wealthMode], ["alloc-wealth", state.wealthMode]]) {
+    $(id).classList.toggle("active", on);
+    $(id).setAttribute("aria-pressed", String(on));
   }
-  if (cagr !== null) sub += simple ? " · money counted as in from day one"
-    : !twr ? " · each buy counted from its own date"
-    : " · with dividends, whatever the size of each buy" +
-      ([...curve.parked, ...curve.left_out].length ? " · excludes " + [...curve.parked, ...curve.left_out].join(", ") : "");
-  setSub("kpi-cagr-sub", sub);
-}
-
-/* ---------- KPI row ---------- */
-function renderKpis(state) {
-  /* The Equities / With bonds switch rules the whole row: parked bonds are
-     counted in value and profit only when it says so. Drift stays equity-only
-     either way — it is the rebalance signal. */
-  const rows = state.wealthMode ? state.rows : state.rows.filter(r => !r.parked);
-  const priced = rows.filter(r => r.priced);
-  const basis = rows.reduce((a, r) => a + r.basis, 0);
-  const unrlsd = priced.reduce((a, r) => a + r.pl, 0);
-  const pricedBasis = priced.reduce((a, r) => a + r.basis, 0);
-
-  tickTo($("kpi-value"), state.wealthMode ? state.total : state.equityTotal, money);
-  const parkedVal = state.rows.filter(r => r.parked && r.priced).reduce((a, r) => a + r.v, 0);
-  const when = rows[0] && rows[0].as_of_kind === "close" ? "the last close" : "current market prices";
-  $("kpi-value-sub").textContent = !rows.length
-    ? "nothing held yet"
-    : priced.length < rows.length
-      ? "across " + priced.length + " of " + rows.length + " positions — the rest are unpriced"
-      : !parkedVal
-        ? "at " + when
-        : state.wealthMode
-          ? money(state.equityTotal) + " in equities · " + money(parkedVal) + " in bonds"
-          : "equities only, " + money(parkedVal) + " in bonds left out · at " + when;
-
-  const el = $("kpi-unrealised");
-  el.textContent = "";
-  el.classList.toggle("gain", unrlsd >= 0);
-  el.classList.toggle("loss", unrlsd < 0);
-  el.textContent = priced.length ? money(unrlsd, true) : "—";
-  if (priced.length && pricedBasis) {
-    const p = document.createElement("span");
-    p.className = "delta " + (unrlsd >= 0 ? "delta-gain" : "delta-loss");
-    p.textContent = (unrlsd >= 0 ? "▲ " : "▼ ") + Math.abs(unrlsd / pricedBasis * 100).toFixed(1) + "%";
-    el.appendChild(p);
-  }
-  /* The cost basis lost its own card to Realised profit and is reported here,
-     which is the only place it was ever read as anything but a lone total:
-     it is the thing unrealised profit is measured against. */
-  const paidSum = rows.reduce((a, r) => a + r.paid, 0);
-  $("kpi-unrealised-sub").textContent = basis
-    ? "against " + money(paidSum) + " invested · " +
-      shares(rows.reduce((a, r) => a + r.s, 0)) + " shares at the prices you paid for them"
-    : "enter an average price to see profit";
-
-  renderReturns();
-
   $("btn-sell").disabled = !state.rows.length;
 
   $("pf-title").textContent = SERVER.active_name;
@@ -366,250 +254,6 @@ function renderKpis(state) {
     " · USD · " + state.rows.length +
     (state.rows.length === 1 ? " position" : " positions") + " · prices fetched on open";
   $("tab-holdings-count").textContent = POSITIONS.filter(p => allocWithBonds || !p.parked).length;
-  $("data-file").textContent = SERVER.data_file;
-}
-
-/* ---------- weights against targets ----------
-   The Rebalance tracks in small: a dot for how much of the portfolio a company
-   is, a marker for its target, the gap between them tinted. The rows are kept
-   and only moved, so a new price slides the dot. The Equities / With bonds
-   switch in the top bar decides whether parked bonds are on it. */
-function renderWeights(state) {
-  const mode = $("alloc-mode");
-  if (mode) {
-    mode.hidden = !state.hasParked;
-    $("alloc-equities").classList.toggle("active", !state.wealthMode);
-    $("alloc-equities").setAttribute("aria-pressed", String(!state.wealthMode));
-    $("alloc-wealth").classList.toggle("active", state.wealthMode);
-    $("alloc-wealth").setAttribute("aria-pressed", String(state.wealthMode));
-  }
-  const box = $("weights");
-  const rows = (state.wealthMode ? state.rows : state.rows.filter(r => !r.parked))
-    .filter(r => r.priced && r.w !== null)
-    .sort((a, b) => b.w - a.w);
-  $("weights-hint").textContent = state.wealthMode ? "share of total wealth, bonds included" : "share of equities";
-  if (!rows.length) {
-    box.dataset.key = "";
-    box.innerHTML = '<p class="empty-note">Nothing priced yet — buy a company and fetch prices.</p>';
-    return;
-  }
-  // With bonds on, weights are shares of everything while a target is a share of
-  // the equities; the marker moves by the same factor so the gap stays true.
-  const goal = (r) => (r.parked || !(r.target > 0) ? null : r.target * (r.wEq ? r.w / r.wEq : 1));
-  const top = trackMax(rows.flatMap(r => [r.w, goal(r) || 0]));
-  const key = rows.map(r => r.t).join();
-  if (box.dataset.key !== key || !box.querySelector(".w-row")) {
-    box.dataset.key = key;
-    box.textContent = "";
-    for (const r of rows) {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "w-row";
-      row.innerHTML = '<span class="w-tkr"></span><span class="track small">' + trackHtml() +
-        '</span><span class="w-num num"></span><span class="w-drift num"></span>';
-      row.querySelector(".w-tkr").textContent = r.t;
-      row.addEventListener("click", () => (typeof openCompany === "function" ? openCompany(r.t) : jumpToRow(r.t)));
-      box.appendChild(row);
-    }
-    box.insertAdjacentHTML("beforeend", '<div class="w-key"><span><i class="k-dot"></i>weight now</span><span><i class="k-goal"></i>target</span>' +
-      '<span><i class="k-dot over"></i>over</span><span><i class="k-dot under"></i>under</span><span><i class="k-dot ok"></i>within ' + NEAR_TARGET + " pp</span></div>");
-  }
-  rows.forEach((r, i) => {
-    const row = box.children[i], hasTarget = goal(r) !== null;
-    row.title = r.name + " — open the company";
-    moveTrack(row.querySelector(".track"), { now: r.w, goal: goal(r), ghost: null, max: top, tone: hasTarget ? driftTone(r.d) : "none" });
-    row.querySelector(".w-num").innerHTML = r.w.toFixed(1) + "%<small>" + (hasTarget ? "target " + r.target.toFixed(1) + "%" : "no target") + "</small>";
-    const drift = row.querySelector(".w-drift");
-    drift.dataset.tone = hasTarget ? driftTone(r.d) : "none";
-    drift.textContent = r.d === null || !hasTarget ? "" : atTarget(r) ? "on target" : points(r.d);
-  });
-}
-
-/* ---------- holdings table (prototype anatomy, XTB's columns) ---------- */
-/* Which companies are showing their transactions. Kept outside the render so
-   an expanded row survives a price fetch or a save. */
-const EXPANDED = new Set();
-
-/* Oldest first: an average price is a thing that accumulates, and reading how
-   it got where it is only works forwards.
-
-   Ordered by the server's `seq` — its position in the fold — and not by date.
-   Two trades share a date often enough, and sorting on the date alone would
-   pair a running share count with a different row than the one it came from. */
-function lotsFor(ticker) {
-  return (SERVER.transactions || [])
-    .filter(t => t.ticker === ticker && t.kind !== "income")
-    .slice()
-    .sort((a, b) => (a.seq || 0) - (b.seq || 0));
-}
-
-function lotsRow(r) {
-  const rows = lotsFor(r.t);
-  const tr = document.createElement("tr");
-  tr.className = "lots";
-  const td = document.createElement("td");
-  td.colSpan = 10;
-
-  const body = rows.map((t, i) => {
-    const last = i === rows.length - 1;
-    const isSplit = t.kind === "split";
-    const amount = isSplit ? "—" : money((t.shares || 0) * (t.price || 0));
-    const realised = t.kind === "sell" && t.realised !== null && t.realised !== undefined
-      ? ' <span class="' + (t.realised >= 0 ? "realised-note" : "realised-note loss") + '">' +
-        money(t.realised, true) + "</span>"
-      : "";
-    return '<tr' + (last ? ' class="final"' : "") + ">" +
-      '<td class="date">' + (t.date || "opening balance") + "</td>" +
-      '<td><span class="badge badge-' + t.kind + '">' + (KIND_LABEL[t.kind] || t.kind) + "</span></td>" +
-      "<td>" + (isSplit ? "×" + shares(t.ratio) : shares(t.shares)) + "</td>" +
-      "<td>" + (isSplit ? "—" : money(t.price)) + "</td>" +
-      "<td>" + amount + realised + "</td>" +
-      '<td class="run">' + shares(t.shares_after) + "</td>" +
-      '<td class="run">' + money(t.avg_after) + "</td>" +
-      "</tr>";
-  }).join("");
-
-  td.innerHTML =
-    '<div class="lots-inner">' +
-      '<div class="lots-head"><b>' + r.t + "</b> · " + rows.length +
-        (rows.length === 1 ? " transaction" : " transactions") +
-        ' <span class="hint">oldest first · the last two columns are the position after each one</span>' +
-        '<button type="button" class="btn-tiny lots-edit">Rename or remove…</button></div>' +
-      '<table class="lots-table"><thead><tr>' +
-        "<th>Date</th><th>Type</th><th>Shares</th><th>Price</th><th>Amount</th>" +
-        "<th>Shares held</th><th>Average price</th>" +
-      "</tr></thead><tbody>" + body + "</tbody></table>" +
-    "</div>";
-  td.querySelector(".lots-edit").addEventListener("click", () => companyDialog(POSITIONS.find(p => p.t === r.t)));
-  tr.appendChild(td);
-  return tr;
-}
-
-function toggleLots(ticker) {
-  if (EXPANDED.has(ticker)) EXPANDED.delete(ticker);
-  else EXPANDED.add(ticker);
-  render({ keepInputs: true });
-}
-
-function renderTable(state) {
-  const tbody = $("positions-tbody");
-  tbody.textContent = "";
-  /* Parked bonds are on this table only while the Equities / With bonds switch
-     says so. */
-  const shown = state.wealthMode ? state.rows : state.rows.filter(r => !r.parked);
-  $("positions-empty").hidden = shown.length > 0;
-  const maxAbs = Math.max(...state.rows.filter(r => !r.parked).map(r => Math.abs(r.d || 0)), 0.01);
-  paintSortHeaders("positions");
-  const sorted = sortRows("positions", shown, POSITION_COLUMNS);
-  const spec = SORT.positions;
-  $("positions-hint").textContent = spec
-    ? "sorted by " + POSITION_HINT[spec.key] +
-      (spec.dir === "asc" ? " — smallest first" : " — largest first")
-    : (state.wealthMode
-        ? "weights are % of total wealth — drift still measures equities vs their targets"
-        : "sorted by absolute drift — the largest gap from target weight first");
-
-  // the freshest stamp on the page is the yardstick: a source that has stopped
-  // updating shows up as a row lagging the others, exactly as KO did in 0004.
-  // Accrual stamps are an FX publication day, not a venue — leave them out.
-  const quoted = state.rows.filter(r => !r.parked);
-  const freshest = quoted.reduce((a, r) => (r.as_of && r.as_of > a ? r.as_of : a), "");
-
-  for (const r of sorted) {
-    const lagging = r.priced && !r.parked && freshest && r.as_of !== freshest;
-    const snapLine = !r.priced
-      ? '<span class="chip-unpriced">no quote</span>'
-      : r.parked
-        ? '<span class="sub faint">' + (r.source || "") + " · " + stampText(r) +
-          (state.wealthMode ? "" : " · outside equity weights") + "</span>"
-      : lagging
-        ? '<span class="chip-stale">stale · ' + stampText(r) + "</span>"
-        : '<span class="sub faint">' + (r.source || "") + " · " + stampText(r) + "</span>";
-
-    const barW = Math.abs(r.d || 0) / maxAbs * 48;
-    const barStyle = (r.d || 0) >= 0 ? "left:50%;width:" + barW + "%" : "right:50%;width:" + barW + "%";
-    const barCls = "d-" + driftTone(r.d);
-    const driftCell = !r.priced || r.parked
-      ? '<td class="drift-cell" data-label="Drift"><span class="num d-at">' + (r.parked ? "parked" : "—") +
-        '</span><div class="d-bar"></div></td>'
-      : atTarget(r)
-        ? '<td class="drift-cell" data-label="Drift"><span class="num d-val d-at">at target</span><div class="d-bar"></div></td>'
-        : '<td class="drift-cell" data-label="Drift"><span class="num d-val">' + points(r.d, 2) +
-          '</span><div class="d-bar"><i class="' + barCls + '" style="' + barStyle + '"></i></div></td>';
-
-    const plCls = r.pl === null ? "" : (r.pl >= 0 ? "gain" : "loss");
-    const plCell = r.pl === null
-      ? '<td class="num pending" data-label="Unrealised profit">—</td>'
-      : '<td class="num pl ' + plCls + '" data-label="Unrealised profit">' + (r.pl >= 0 ? "▲" : "▼") + " " +
-        (r.basis ? pct(r.pl / r.basis * 100, 2) : "—") +   // the percentage leads, the amount sits under it
-        '<span class="sub num ' + plCls + '">' + money(r.pl, true) + "</span></td>";
-
-    const daily = historyOf(r.t);
-    const trendCell = '<td class="trend-cell" data-label="Against your average">' +
-      (daily ? '<span class="trend">' + priceSvg(daily).html + "</span>" : '<span class="pending">—</span>') + "</td>";
-
-    const tr = document.createElement("tr");
-    tr.id = "row-" + r.t;
-    tr.innerHTML =
-      '<td class="rail"><i style="background:' + r.col + '"></i></td>' +
-      '<td class="holding"><button type="button" class="co-toggle" aria-expanded="' +
-        (EXPANDED.has(r.t) ? "true" : "false") + '"><i class="chev">\u203a</i><div class="co">' +
-        '<span class="co-avatar" style="background:' + r.col + '">' + r.t.slice(0, 2) + "</span>" +
-        '<span class="co-text"><span class="t" title="' + esc(r.name) + '">' + esc(shortName(r.name)) + "</span>" +
-          '<span class="n">' + r.t + "</span></span>" +
-      "</div></button></td>" +
-      plCell +   // profit first, then shares: the order the cards read in
-      '<td class="num" data-label="Shares">' + shares(r.s) + "</td>" +
-      '<td class="num" data-label="Avg price">' + money(r.c) + '<span class="sub num">' + money(r.paid) + " paid</span></td>" +
-      '<td class="num" data-label="Price">' + (r.priced ? money(r.price) : '<span class="pending">no price</span>') +
-        snapLine + "</td>" +
-      trendCell +
-      '<td class="num" data-label="Current value">' + (r.priced ? money(r.v) : "—") + "</td>" +
-      '<td class="num" data-label="Weight · target" style="font-weight:400">' +
-        (r.w !== null && r.w !== undefined ? r.w.toFixed(2) + "%" : "—") +
-        '<span class="sub strong num">' +
-          (r.parked ? "no target" : r.target.toFixed(2) + "%") +
-        "</span></td>" +
-      driftCell;
-    tr.querySelector(".co-toggle").addEventListener("click", () => toggleLots(r.t));
-    if (typeof openCompany === "function") {                    // company.js
-      const open = document.createElement("button");
-      const profiled = (SERVER.profiles || []).includes(r.t);
-      open.type = "button";
-      open.className = "co-open" + (profiled ? " has-profile" : "");
-      open.textContent = profiled ? "Profile" : "View";
-      open.title = profiled ? "Company view — company profile, charts, transcripts"
-                            : "Company view — earnings-call transcripts";
-      open.addEventListener("click", () => openCompany(r.t));
-      tr.querySelector("td.holding").appendChild(open);
-    }
-    tbody.appendChild(tr);
-    if (EXPANDED.has(r.t)) tbody.appendChild(lotsRow(r));
-  }
-  fitTrend();
-}
-
-/* The little price chart is the first thing to go when the table is wider than
-   its card: every other column is a figure you would have to scroll to. */
-function fitTrend() {
-  const table = $("positions-tbody").parentElement, box = table.parentElement;
-  table.classList.remove("no-trend");
-  if (box.clientWidth) table.classList.toggle("no-trend", box.scrollWidth > box.clientWidth + 1);
-}
-
-const POSITION_HINT = {
-  name: "company", shares: "share count", avg: "average price", price: "last price",
-  value: "current value", pl: "unrealised profit", weight: "current weight", drift: "drift",
-};
-
-function jumpToRow(ticker) {
-  showTab("overview");
-  const row = $("row-" + ticker);
-  if (!row) return;
-  if (row.scrollIntoView)
-    row.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
-  row.classList.add("row-flash");
-  setTimeout(() => row.classList.remove("row-flash"), reducedMotion ? 150 : 900);
 }
 
 /* ---------- a company in this portfolio ----------
@@ -668,6 +312,7 @@ async function saveCompany(e) {
   $("dlg-company").close();
   if (p) return;
   showTab("rebalance");          // where its order and the weights that made room for it are
+  openTargets();
   const input = [...document.querySelectorAll(".tgt-input")].find(i => i.dataset.for === t);
   if (input) { input.focus(); input.select(); }
 }
@@ -679,7 +324,7 @@ async function removeRow(p) {
   const ok = await confirmDialog("Remove " + p.t + "?",
     p.s > 0
       ? p.t + " is still held, so its transactions stay and the row stays with them. " +
-        "Sell the position, or strike its transactions in the Transactions tab."
+        "Sell the position, or strike its transactions in the Trades tab."
       : "The row and its target weight leave this portfolio. Your other portfolios are untouched.",
     "Remove");
   if (!ok) return;
@@ -772,45 +417,55 @@ const LOCK_SVG =
   'stroke-width="2.4" stroke-linecap="round"/>' +
   '<rect x="4" y="10.5" width="16" height="10.5" rx="2.5" fill="currentColor"/></svg>';
 
+/* The list is kept and only brought up to date, so a save or a fetched price
+   never takes the focus or a half-typed number out of it. */
 function buildTargets() {
   const list = $("targets-list");
-  list.textContent = "";
-  for (const b of $("tgt-sort").querySelectorAll("button")) {
-    b.classList.toggle("active", b.dataset.sortBy === targetSort);
+  for (const b of $("tgt-sort").querySelectorAll("button"))
     b.setAttribute("aria-pressed", String(b.dataset.sortBy === targetSort));
-  }
   /* Largest first. Among equities the order by value is the order by current
      weight, and an unpriced row counts as nothing. Ties keep the A–Z order.
      Sorted here and not on every keystroke, so a row never moves under the
      cursor while its weight is being typed. */
   const size = targetSort === "now" ? (p => p.s * (p.price || 0))
              : targetSort === "target" ? (p => p.target) : null;
-  const shown = POSITIONS.slice();
+  const shown = POSITIONS.filter(p => p.t && !p.parked);   // parked bonds have no target weight
   if (size) shown.sort((a, b) => size(b) - size(a));
-  shown.forEach(p => {
-    if (!p.t || p.parked) return;   // parked bonds have no target weight
-    const row = document.createElement("div");
-    row.className = "tr-row" + (p.lock ? " locked" : "");
-    row.dataset.t = p.t;
-    row.innerHTML =
-      '<span class="tkr" title="' + esc(p.name) + '">' + esc(p.t) + "</span>" +
-      '<span class="tr-set"><input type="number" class="tgt-input" step="0.1" min="0" max="100" value="' +
-        p.target.toFixed(1) + '" data-for="' + esc(p.t) +
-        '" aria-label="Target weight for ' + esc(p.name) + ', percent">' +
-      '<button type="button" class="lock-btn' + (p.lock ? " on" : "") +
-        '" data-lock="' + esc(p.t) + '" aria-pressed="' + (p.lock ? "true" : "false") +
-        '" title="' + (p.lock ? "Unpin " + esc(p.t) + " — let it move again"
-                              : "Pin " + esc(p.t) + " — hold this weight while others adjust") +
-        '" aria-label="' + (p.lock ? "Unpin " : "Pin ") + esc(p.name) + '">' + LOCK_SVG + "</button></span>" +
-      '<div class="track" aria-hidden="true">' + trackHtml() + "</div>" +
-      '<span class="tr-order"></span><span class="tgt-now"></span>';
-    list.appendChild(row);
+  $("targets-none").hidden = shown.length > 0;
+  $("panel-rebalance").classList.toggle("bare", !shown.length);
+  const rows = new Map([...list.children].map(r => [r.dataset.t, r]));
+  const same = rows.size === shown.length && shown.every(p => rows.has(p.t));
+  const place = shown.map(p => {
+    const row = rows.get(p.t) || document.createElement("div"), pin = (p.lock ? "Unpin " : "Pin ") + p.name;
+    if (!row.dataset.t) {
+      row.dataset.t = row.dataset.id = p.t;
+      row.innerHTML = rebTicker(p) +
+        '<span class="tr-set"><input type="number" class="tgt-input" step="0.1" min="0" max="100" value="' + p.target.toFixed(1) + '" data-for="' + esc(p.t) + '">' +
+        '<button type="button" class="lock-btn" data-lock="' + esc(p.t) + '">' + LOCK_SVG + "</button></span>" +
+        '<div class="track">' + trackHtml() + '<button type="button" class="rb-grab" role="slider" aria-valuemin="0" aria-valuemax="100"></button></div>' +
+        '<b class="rb-pp num"></b><span class="tr-order"></span><span class="tgt-now"></span>';
+    }
+    row.className = "rb-row" + (p.lock ? " locked" : "");
+    row.querySelector(".rb-tkr i").style.background = p.col;
+    row.querySelector(".tkr").title = p.name;
+    row.querySelector(".tgt-input").setAttribute("aria-label", "Target weight for " + p.name + ", percent");
+    row.querySelector(".rb-grab").setAttribute("aria-label", "Target weight for " + p.name);
+    const lock = row.querySelector(".lock-btn");
+    lock.classList.toggle("on", Boolean(p.lock));
+    lock.setAttribute("aria-pressed", String(Boolean(p.lock)));
+    lock.setAttribute("aria-label", pin);
+    lock.title = p.lock ? "Unpin " + p.t + " — let it move again" : "Pin " + p.t + " — hold this weight while others adjust";
+    return row;
   });
+  // Whoever is working in the list keeps its order until they leave it.
+  if (same && (list.contains(document.activeElement) || place.every((r, i) => r === list.children[i]))) return;
+  const put = () => list.replaceChildren(...place);
+  if (rows.size) M.flip(list, put); else put();
 }
 
 function refreshTargets() {
   for (const input of document.querySelectorAll(".tgt-input")) {
-    if (input === editingInput) continue;
+    if (input === editingInput || input === document.activeElement) continue;
     const p = POSITIONS.find(x => x.t === input.dataset.for);
     if (!p) continue;
     const shown = p.target.toFixed(1);
@@ -889,7 +544,6 @@ $("btn-even").addEventListener("click", () => {
 
 /* ---------- rebalance engine (prototype) ---------- */
 const MIN_TRADE = 0;
-function setPreviewExpanded(v) { previewExpanded = v; renderPreview(); }
 
 function parseMoney(text) {
   const s = String(text).replace(/[$,\s]/g, "");
@@ -955,12 +609,13 @@ function currentPlan() {
   const sum = rows.reduce((a, p) => a + p.target, 0);
   const plan = { C, kind, all, rows, sum, held: stateTotal(rows), trades: null, blocked: null };
   plan.stop = !rows.length ? "empty" : C === null ? "amount" : sum <= 0 ? "targets" : C === 0 && kind === "contribute" ? "nothing" : null;
-  if (plan.stop) return plan;
+  if (!plan.stop) Object.assign(plan, makeTrades(rows, sum, C, kind));
+  return plan;
+}
+function makeTrades(rows, sum, C, kind) {
   const scaled = Math.abs(sum - 100) < 0.05 ? rows : rows.map(r => ({ ...r, target: r.target / sum * 100 }));
   const made = kind === "contribute" ? planContribute(scaled, C) : planFull(scaled, C);
-  plan.blocked = made.blocked;
-  plan.trades = quantise(made.trades, kind === "contribute");
-  return plan;
+  return { trades: quantise(made.trades, kind === "contribute"), blocked: made.blocked };
 }
 
 /* Everything on the Rebalance tab, and nothing else: what a slider or a dragged
@@ -974,7 +629,7 @@ function renderPreview() {
   const box = $("reb-example");
   const plan = currentPlan(), { C, kind, all, rows, held } = plan;
   const parkedN = all.filter(r => r.parked).length;
-  if (typeof renderRebalance === "function") renderRebalance(plan);   // rebalance.js: tracks and circle
+  if (typeof renderRebalance === "function") renderRebalance(plan);   // rebalance.js: the tiles
 
   $("mode-note").textContent = kind === "contribute"
     ? "Contribute distributes the amount across the deepest underweights and sells nothing. No sale, no taxable event."
@@ -982,31 +637,31 @@ function renderPreview() {
 
   $("base-existing").textContent = money(held);
   $("base-contrib").textContent = money(C === null ? 0 : C);
-  $("base-total").textContent = money(held + (C === null ? 0 : C));
+  $("base-total").textContent = $("base-sum").textContent = money(held + (C === null ? 0 : C));
 
-  const head = (t) => '<div class="card-title" style="font-size:14px;margin-bottom:10px;">' + t + "</div>";
+  const head = (t) => '<div class="card-title">' + t + "</div>";
 
   if (plan.stop === "empty") {
-    box.innerHTML = head("Plan") +
+    rebFill(box, head("Plan") +
       '<p class="reb-preview-note">Nothing to plan with yet. Add holdings with a share ' +
-      "count and an average price, and let the prices land.</p>";
+      "count and an average price, and let the prices land.</p>");
     return;
   }
   if (plan.stop === "amount") {
-    box.innerHTML = head("Plan") +
+    rebFill(box, head("Plan") +
       '<p class="reb-preview-note">That is not an amount. Type a number such as ' +
       '<span class="num">1000</span> or <span class="num">$1,000.00</span>, ' +
-      "or clear the field to rebalance only the capital you already hold.</p>";
+      "or clear the field to rebalance only the capital you already hold.</p>");
     return;
   }
 
   const tgtSum = plan.sum;
   let scaleNote = "";
   if (plan.stop === "targets") {
-    box.innerHTML = head("Plan") +
+    rebFill(box, head("Plan") +
       '<div class="reb-warn">Every target weight is <strong>0%</strong>, so there is ' +
       "nothing to aim at. Give at least one position a weight — or press " +
-      "<strong>Even split</strong>.</div>";
+      "<strong>Even split</strong>.</div>");
     return;
   }
   if (Math.abs(tgtSum - 100) >= 0.05) {
@@ -1015,11 +670,11 @@ function renderPreview() {
       "each one counts for " + (100 / tgtSum).toFixed(2) + "× what it says.";
   }
   if (plan.stop === "nothing") {
-    box.innerHTML = head("Plan") +
+    rebFill(box, head("Plan") +
       '<p class="reb-preview-note">Nothing to distribute. Contribute mode only ' +
       "spends new money, and none was entered. To rebalance the " + money(held) +
       " already on the portfolio, switch to Full — closing a gap without new money " +
-      "means selling something, and that is a taxable event.</p>";
+      "means selling something, and that is a taxable event.</p>");
     return;
   }
 
@@ -1030,7 +685,7 @@ function renderPreview() {
   const totS = sells.reduce((a, t) => a + t.sellAmt, 0);
 
   const rowHtml = (t, amt, sh) =>
-    "<tr><td>" + t.t + "</td>" +
+    "<tr><td>" + esc(t.t) + "</td>" +
     '<td class="' + (amt < 0 ? "loss" : "") + '">' + money(amt, amt < 0) + "</td>" +
     '<td class="more">' + shares(sh) + (sh === 0 ? "" : " sh") + "</td></tr>";
 
@@ -1081,13 +736,17 @@ function renderPreview() {
     : (C === 0 ? "Plan — rebalance held capital, nothing added"
                : "Plan — full, contributing " + money(C));
 
-  box.innerHTML = head(title) +
+  rebFill(box, head(title) +
     "<table><tbody>" + lines.join("") + "</tbody></table>" +
-    '<p class="reb-preview-note">' + note + scaleNote + "</p>";
-
-  const toggle = $("reb-more-toggle");
-  if (toggle) toggle.addEventListener("click", () => setPreviewExpanded(!previewExpanded));
+    '<p class="reb-preview-note">' + note + scaleNote + "</p>");
 }
+$("reb-example").addEventListener("click", (e) => {
+  if (e.target.id !== "reb-more-toggle") return;
+  previewExpanded = !previewExpanded;
+  renderPreview();
+  $("reb-more-toggle").focus();        // the list was written anew, its button with it
+});
+
 
 /* ---------- price snapshot line ---------- */
 /* The banner can be closed, but only for the problem it was closed on: a
@@ -1139,9 +798,7 @@ function render(opts) {
   if (!SERVER) return;
   const state = computed();
   renderSnapshot();
-  renderKpis(state);
-  renderWeights(state);
-  renderTable(state);
+  renderHeader(state);
   renderTransactions();
   if (!opts || !opts.keepInputs) buildTargets();
   refreshRebalance();
@@ -1155,120 +812,7 @@ function render(opts) {
 
 /* ---------- tabs ---------- */
 const TABS = ["overview", "rebalance", "holdings", "tx"];
-/* ---------- transactions ----------
-   The ledger is the only thing this app stores. Every figure elsewhere on the
-   screen — shares, average price, realised profit — is folded out of this
-   table, so it is also where a mistake gets corrected: strike the event and
-   the derived numbers follow on their own. */
 const KIND_LABEL = { buy: "BUY", sell: "SELL", split: "SPLIT", income: "INCOME" };
-
-function txAmountCell(t) {
-  const td = document.createElement("td");
-  if (t.kind === "split") {
-    td.innerHTML = "—&nbsp;&nbsp;<span class=\"hint\">" + shares(t.ratio) +
-                   " for 1 · no money moves</span>";
-    return td;
-  }
-  if (t.kind === "income") {
-    td.innerHTML = money(t.amount, true) + "&nbsp;&nbsp;<span class=\"hint\">net of tax · counts as profit</span>";
-    return td;
-  }
-  const amount = (t.shares || 0) * (t.price || 0);
-  td.innerHTML = money(amount);
-  if (t.kind === "sell" && t.realised !== null && t.realised !== undefined) {
-    const cls = t.realised >= 0 ? "realised-note" : "realised-note loss";
-    td.innerHTML += "&nbsp;&nbsp;<span class=\"" + cls + "\">" +
-                    money(t.realised, true) + " realised</span>";
-  }
-  return td;
-}
-
-function renderTransactions() {
-  const tbody = $("tx-tbody");
-  tbody.textContent = "";
-  paintSortHeaders("tx");
-  const list = sortRows("tx", SERVER.transactions || [], TX_COLUMNS);
-  $("tab-tx-count").textContent = list.length;
-
-  if (!list.length) {
-    const tr = document.createElement("tr");
-    const td = document.createElement("td");
-    td.colSpan = 8;
-    td.className = "tx-empty";
-    td.textContent = "No transactions yet. Record a buy and the position appears on its own.";
-    tr.appendChild(td);
-    tbody.appendChild(tr);
-    $("tx-note").textContent = "";
-    return;
-  }
-
-  for (const t of list) {
-    const tr = document.createElement("tr");
-
-    const date = document.createElement("td");
-    date.className = "date";
-    /* An undated row is one migrated from the old holdings-only file: there is
-       no day to show, and inventing one would be the app telling a story. */
-    date.textContent = t.date || "opening balance";
-
-    const type = document.createElement("td");
-    type.innerHTML = '<span class="badge badge-' + t.kind + '">' +
-                     (KIND_LABEL[t.kind] || t.kind.toUpperCase()) + "</span>";
-
-    const tkr = document.createElement("td");
-    tkr.className = "tkr";
-    tkr.textContent = t.ticker || (t.kind === "income" ? "interest" : "");
-
-    const noMoves = t.kind === "split" || t.kind === "income";
-    const sh = document.createElement("td");
-    sh.textContent = t.kind === "split" ? "×" + shares(t.ratio) : noMoves ? "—" : shares(t.shares);
-
-    const price = document.createElement("td");
-    price.textContent = noMoves ? "—" : money(t.price);
-
-    const fee = document.createElement("td");
-    fee.textContent = noMoves ? "—" : money(t.fee || 0);
-
-    const kill = document.createElement("td");
-    kill.className = "strike";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "row-kill";
-    btn.textContent = "×";
-    btn.title = "Remove this transaction";
-    btn.setAttribute("aria-label", "Remove this transaction");
-    btn.addEventListener("click", () => removeTransaction(t));
-    kill.appendChild(btn);
-
-    tr.append(date, type, tkr, sh, price, fee, txAmountCell(t), kill);
-    tbody.appendChild(tr);
-  }
-  const undated = list.filter(t => !t.date).length;
-  $("tx-note").textContent = undated
-    ? undated + " opening balance" + (undated === 1 ? "" : "s") +
-      " carried over from before transactions were recorded."
-    : "";
-}
-
-async function removeTransaction(t) {
-  const what = t.kind === "split"
-    ? "the " + shares(t.ratio) + "-for-1 split of " + t.ticker
-    : t.kind === "income"
-    ? "the " + money(t.amount, true) + " income from " + (t.ticker || "interest") + " on " + t.date
-    : t.kind + " of " + shares(t.shares) + " " + t.ticker + " at " + money(t.price);
-  const ok = await confirmDialog("Remove this transaction?",
-    "Striking " + what + " rewrites what follows it: shares, average price, " +
-    "profit and return are all recomputed from the transactions that remain.",
-    "Remove");
-  if (!ok) return;
-  try {
-    POSITIONS = [];
-    adopt(await api("/api/transactions/delete", { id: t.id }));
-  } catch (err) {
-    $("snapshot-status").textContent = "Could not remove it: " + err.message;
-    $("snapshot-status").classList.add("bad");
-  }
-}
 
 function showTab(name, fromHistory) {
   for (const n of TABS) {
@@ -1279,6 +823,7 @@ function showTab(name, fromHistory) {
   }
   if (name === "holdings" && typeof renderHoldings === "function") renderHoldings();   // it is only drawn while open
   if (!fromHistory) navPush(name);
+  window.dispatchEvent(new CustomEvent("tabshown", { detail: name }));   // screens play their entrance when they are first seen
 }
 
 /* ---------- history ----------
@@ -1323,8 +868,9 @@ function renderMenu() {
     item.addEventListener("click", async () => {
       closeMenu();
       if (pf.id !== SERVER.active) {
-        POSITIONS = [];
-        adopt(await api("/api/portfolios/activate", { id: pf.id }));
+        const next = await api("/api/portfolios/activate", { id: pf.id });
+        POSITIONS = [];   // only once the answer is here: a failed request keeps the screen
+        adopt(next);
       }
     });
 
@@ -1344,7 +890,7 @@ function renderMenu() {
               " and the average prices you typed in are deleted for good. This cannot be undone."
             : "The portfolio is empty. This cannot be undone.",
           "Delete portfolio");
-        if (ok) { POSITIONS = []; adopt(await api("/api/portfolios/delete", { id: pf.id })); }
+        if (ok) { const next = await api("/api/portfolios/delete", { id: pf.id }); POSITIONS = []; adopt(next); }
       });
       item.appendChild(kill);
     }
@@ -1372,7 +918,7 @@ function renderMenu() {
   add.addEventListener("click", async () => {
     closeMenu();
     const name = await nameDialog("New portfolio", "");
-    if (name) { POSITIONS = []; adopt(await api("/api/portfolios", { name })); }
+    if (name) { const next = await api("/api/portfolios", { name }); POSITIONS = []; adopt(next); }
   });
 
   menu.append(rename, add);
@@ -1423,359 +969,6 @@ $("name-input").addEventListener("keydown", (e) => {
   }
 });
 
-/* ---------- buy ----------
-   The dialog does the arithmetic out loud before it is committed: a purchase
-   moves the average price, and an average price that moved without you seeing
-   it move is how a portfolio quietly stops matching the broker. */
-function buyEffect() {
-  const box = $("buy-effect");
-  const err = $("buy-error");
-  err.textContent = "";
-  const ticker = $("buy-ticker").value.trim().toUpperCase();
-  const qty = parseFloat($("buy-qty").value);
-  const price = parseFloat($("buy-price").value);
-  const held = POSITIONS.find(p => p.t === ticker);
-
-  $("buy-name").parentElement.hidden = Boolean(held);
-  if (!ticker) {
-    box.textContent = "Type a ticker. One you already hold adds to it; a new one starts a position.";
-    return null;
-  }
-  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {
-    box.innerHTML = held
-      ? "You hold <b>" + shares(held.s) + "</b> " + ticker + " at an average of <b>" +
-        money(held.c) + "</b>. Enter a quantity and the price you paid."
-      : ticker + " is not in this portfolio yet — this will start a position.";
-    return null;
-  }
-
-  const cost = qty * price;
-  if (held) {
-    const newShares = held.s + qty;
-    const newAvg = (held.s * held.c + cost) / newShares;
-    box.innerHTML =
-      "Paying <b>" + money(cost) + "</b> for " + shares(qty) + " " + ticker + ".<br>" +
-      "Shares <span class=\"was\">" + shares(held.s) + "</span> → <b>" + shares(newShares) + "</b><br>" +
-      "Average price <span class=\"was\">" + money(held.c) + "</span> → <b>" + money(newAvg) + "</b>";
-  } else {
-    box.innerHTML =
-      "Paying <b>" + money(cost) + "</b> for " + shares(qty) + " " + ticker + ".<br>" +
-      "New position, average price <b>" + money(price) + "</b>, target weight 0% until you set one.";
-  }
-  return { ticker, shares: qty, price, date: $("buy-date").value,
-           name: $("buy-name").value.trim() };
-}
-
-function openBuy(prefillTicker) {
-  const dlg = $("dlg-buy");
-  const list = $("buy-tickers");
-  list.textContent = "";
-  for (const p of POSITIONS) {
-    if (!p.t) continue;
-    const opt = document.createElement("option");
-    opt.value = p.t;
-    opt.label = p.name;
-    list.appendChild(opt);
-  }
-  $("buy-ticker").value = prefillTicker || "";
-  $("buy-qty").value = "";
-  $("buy-price").value = "";
-  $("buy-name").value = "";
-  $("buy-date").value = today();
-  buyEffect();
-  dlg.showModal();
-  $("buy-ticker").focus();
-}
-
-/* The last price is a convenience, not the truth: it fills the field only
-   while it is empty, and what you actually paid always wins. */
-function suggestPrice() {
-  const ticker = $("buy-ticker").value.trim().toUpperCase();
-  const held = POSITIONS.find(p => p.t === ticker);
-  const field = $("buy-price");
-  if (held && held.price !== null && held.price !== undefined && !field.value)
-    field.value = held.price;
-}
-
-["buy-ticker", "buy-qty", "buy-price"].forEach(id =>
-  $(id).addEventListener("input", buyEffect));
-$("buy-ticker").addEventListener("change", () => { suggestPrice(); buyEffect(); });
-$("buy-cancel").addEventListener("click", () => $("dlg-buy").close("cancel"));
-$("buy-close").addEventListener("click", () => $("dlg-buy").close("cancel"));
-$("btn-buy").addEventListener("click", () => openBuy());
-
-$("dlg-buy").addEventListener("close", async () => {
-  if ($("dlg-buy").returnValue !== "ok") return;
-  const order = buyEffect();
-  if (!order) return;
-  try {
-    POSITIONS = [];                 // the buy may have started a position
-    adopt(await api("/api/buy", order));
-    jumpToRow(order.ticker);
-  } catch (err) {
-    $("snapshot-status").textContent = "Buy failed: " + err.message;
-    $("snapshot-status").classList.add("bad");
-  }
-});
-
-/* Submitting with an incomplete order would close the dialog and do nothing,
-   so the form is held open until it describes a real purchase. */
-$("buy-ok").addEventListener("click", (e) => {
-  if (buyEffect()) return;
-  e.preventDefault();
-  $("buy-error").textContent = "Ticker, quantity and price are all needed.";
-});
-
-/* ---------- sell ----------
-   Buying moves the average price; selling does not — it takes shares off the
-   position at the price you already paid for them and turns the difference
-   into realised profit, which is a separate number for good. The preview says
-   all three things, because a seller who cannot see what was locked in is
-   guessing at the only figure a sale actually produces. */
-let sellBlocked = "";                 // why the order cannot go, for the footer
-
-function sellEffect() {
-  const box = $("sell-effect");
-  sellBlocked = "";
-  $("sell-error").textContent = "";
-  const ticker = $("sell-ticker").value.trim().toUpperCase();
-  const qty = parseFloat($("sell-qty").value);
-  const price = parseFloat($("sell-price").value);
-  const held = POSITIONS.find(p => p.t === ticker);
-
-  if (!held) {
-    box.textContent = "Nothing is held in this portfolio yet.";
-    sellBlocked = "There is nothing to sell.";
-    return null;
-  }
-  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {
-    box.innerHTML = "You hold <b>" + shares(held.s) + "</b> " + ticker +
-      " at an average of <b>" + money(held.c) +
-      "</b>. Enter a quantity and the price you were paid.";
-    sellBlocked = "Ticker, quantity and price are all needed.";
-    return null;
-  }
-  /* The server refuses an oversell too, and says the same thing; this is here
-     so the refusal arrives while the number can still be corrected. */
-  if (qty > held.s + 1e-9) {
-    box.innerHTML = "You hold only <b>" + shares(held.s) + "</b> " + ticker +
-      " — " + shares(qty) + " cannot be sold.";
-    sellBlocked = "You hold only " + shares(held.s) + " " + ticker + ".";
-    return null;
-  }
-
-  const proceeds = qty * price;
-  const gain = qty * (price - held.c);
-  const cls = gain >= 0 ? "gain" : "loss";
-  const left = held.s - qty;
-  const whole = left < 1e-9;
-  const prev = SERVER.realised || 0;
-  const total = prev + gain;
-
-  box.innerHTML =
-    "Receiving <b>" + money(proceeds) + "</b> for " + shares(qty) + " " + ticker +
-      " at " + money(price) + ".<br>" +
-    "Realised on this sale <b class=\"" + cls + "\">" + money(gain, true) + "</b> " +
-      "<span class=\"was\">(" + pct((price - held.c) / held.c * 100, 2) +
-      " against the " + money(held.c) + " average)</span><br>" +
-    (whole
-      ? "This sells the position whole: " + ticker + " leaves the portfolio, and the " +
-        "realised profit it produced stays.<br>"
-      : "Shares <span class=\"was\">" + shares(held.s) + "</span> → <b>" + shares(left) +
-        "</b> · average price unchanged at <b>" + money(held.c) + "</b><br>") +
-    "Realised total <span class=\"was\">" + money(prev, prev !== 0) + "</span> → " +
-      "<b class=\"" + (total >= 0 ? "gain" : "loss") + "\">" + money(total, total !== 0) + "</b>";
-  return { ticker, shares: qty, price, date: $("sell-date").value };
-}
-
-function openSell(prefillTicker) {
-  const dlg = $("dlg-sell");
-  const list = $("sell-ticker");
-  list.textContent = "";
-  for (const p of POSITIONS) {
-    if (!p.t) continue;
-    const opt = document.createElement("option");
-    opt.value = p.t;
-    opt.textContent = p.t + " — " + p.name + " · " + shares(p.s);
-    list.appendChild(opt);
-  }
-  if (prefillTicker) list.value = prefillTicker;
-  $("sell-qty").value = "";
-  $("sell-price").value = "";
-  $("sell-date").value = today();
-  sellEffect();
-  dlg.showModal();
-  list.focus();
-}
-
-/* Same bargain as the buy dialog's suggested price: the last quote is what a
-   sale is most likely to have gone off at, and it yields to anything typed. */
-function suggestSellPrice() {
-  const held = POSITIONS.find(p => p.t === $("sell-ticker").value.trim().toUpperCase());
-  const field = $("sell-price");
-  if (held && held.price !== null && held.price !== undefined && !field.value)
-    field.value = held.price;
-}
-
-["sell-qty", "sell-price"].forEach(id => $(id).addEventListener("input", sellEffect));
-$("sell-ticker").addEventListener("change", () => { suggestSellPrice(); sellEffect(); });
-$("sell-cancel").addEventListener("click", () => $("dlg-sell").close("cancel"));
-$("sell-close").addEventListener("click", () => $("dlg-sell").close("cancel"));
-$("btn-sell").addEventListener("click", () => openSell());
-$("cagr-method").addEventListener("change", (e) => {
-  cagrMethod = e.target.value;
-  localStorage.setItem("cagrMethod", cagrMethod);
-  render();
-});
-$("return-period").addEventListener("change", (e) => {
-  returnPeriod = e.target.value;
-  localStorage.setItem("returnPeriod", returnPeriod);
-  render();
-});
-
-$("dlg-sell").addEventListener("close", async () => {
-  if ($("dlg-sell").returnValue !== "ok") return;
-  const order = sellEffect();
-  if (!order) return;
-  try {
-    POSITIONS = [];                 // selling out closes a position for good
-    adopt(await api("/api/sell", order));
-    jumpToRow(order.ticker);
-  } catch (err) {
-    $("snapshot-status").textContent = "Sell failed: " + err.message;
-    $("snapshot-status").classList.add("bad");
-  }
-});
-
-/* An order that cannot be filled must not close the dialog, or the click looks
-   like it worked and nothing happened — an oversell most of all. */
-$("sell-ok").addEventListener("click", (e) => {
-  if (sellEffect()) return;
-  e.preventDefault();
-  $("sell-error").textContent = sellBlocked;
-});
-
-/* ---------- record transaction ----------
-   The Buy and Sell dialogs are for trades as they happen. This one is for the
-   ledger: a trade from last year that was never entered, or a split, which is
-   neither a buy nor a sell and has no price at all. Same three endpoints. */
-function txFields() {
-  const kind = $("tx-type").value;
-  const split = kind === "split";
-  $("tx-field-shares").hidden = split;
-  $("tx-field-price").hidden = split;
-  $("tx-field-fee").hidden = split;
-  $("tx-field-ratio").hidden = !split;
-  $("tx-submit").textContent = split ? "Record split" : "Record " + kind;
-  return kind;
-}
-
-function txEffect() {
-  const box = $("tx-maths");
-  const kind = txFields();
-  const ticker = $("tx-ticker").value.trim().toUpperCase();
-  const held = POSITIONS.find(p => p.t === ticker);
-  const date = $("tx-date").value;
-
-  if (!ticker) {
-    box.textContent = "Type a ticker.";
-    return null;
-  }
-
-  if (kind === "split") {
-    const ratio = parseFloat($("tx-ratio").value);
-    if (!Number.isFinite(ratio) || ratio <= 0) {
-      box.textContent = "How many shares each old share becomes — 10 for a 10-for-1 split.";
-      return null;
-    }
-    box.innerHTML = held
-      ? "Shares <span class=\"was\">" + shares(held.s) + "</span> → <b>" +
-        shares(held.s * ratio) + "</b><br>Average price <span class=\"was\">" +
-        money(held.c) + "</span> → <b>" + money(held.c / ratio) +
-        "</b><br>No money moves: the position is worth exactly what it was worth."
-      : ticker + " is not held — a split will be recorded and will apply to whatever " +
-        "transactions you enter before it.";
-    return { endpoint: "/api/split", body: { ticker, ratio, date } };
-  }
-
-  const qty = parseFloat($("tx-shares").value);
-  const price = parseFloat($("tx-price").value);
-  const fee = parseFloat($("tx-fee").value) || 0;
-  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {
-    box.textContent = "A quantity and the price per share are both needed.";
-    return null;
-  }
-
-  /* A back-dated trade lands in the middle of the history, so what it does to
-     the average price is not something this page can work out from the current
-     position alone — the server replays the whole ledger. Promising a figure
-     here that the fold might contradict would be worse than promising none. */
-  const amount = qty * price + (kind === "buy" ? fee : -fee);
-  const late = date && SERVER.transactions.some(t => t.date && t.date > date);
-  box.innerHTML =
-    (kind === "buy" ? "Paying " : "Receiving ") + "<b>" + money(amount) + "</b> for " +
-    shares(qty) + " " + ticker + " at " + money(price) +
-    (fee ? " · commission " + money(fee) : "") + ".<br>" +
-    (late
-      ? "This is dated before transactions already on file, so it is inserted into the " +
-        "history and everything after it is recomputed."
-      : kind === "sell"
-        ? "A sale does not move the average price — the difference against it becomes " +
-          "realised profit."
-        : "The average price becomes the weighted average of this purchase and the ones " +
-          "before it.");
-  return {
-    endpoint: kind === "buy" ? "/api/buy" : "/api/sell",
-    body: { ticker, shares: qty, price, fee, date },
-  };
-}
-
-function openTx() {
-  const list = $("tx-known");
-  list.textContent = "";
-  for (const p of POSITIONS) {
-    if (!p.t) continue;
-    const opt = document.createElement("option");
-    opt.value = p.t;
-    opt.label = p.name;
-    list.appendChild(opt);
-  }
-  $("tx-type").value = "buy";
-  $("tx-ticker").value = "";
-  $("tx-shares").value = "";
-  $("tx-price").value = "";
-  $("tx-ratio").value = "";
-  $("tx-fee").value = "0";
-  $("tx-date").value = today();
-  txEffect();
-  $("dlg-tx").showModal();
-  $("tx-ticker").focus();
-}
-
-["tx-type", "tx-ticker", "tx-shares", "tx-price", "tx-fee", "tx-ratio", "tx-date"]
-  .forEach(id => $(id).addEventListener("input", txEffect));
-$("tx-type").addEventListener("change", txEffect);
-$("btn-record-tx").addEventListener("click", openTx);
-
-$("tx-submit").addEventListener("click", (e) => {
-  if (txEffect()) return;
-  e.preventDefault();                 // an incomplete row must not close the dialog
-});
-
-$("dlg-tx").addEventListener("close", async () => {
-  if ($("dlg-tx").returnValue !== "ok") return;
-  const order = txEffect();
-  if (!order) return;
-  try {
-    POSITIONS = [];                   // the entry may open or close a position
-    adopt(await api(order.endpoint, order.body));
-    showTab("tx");
-  } catch (err) {
-    $("snapshot-status").textContent = "Not recorded: " + err.message;
-    $("snapshot-status").classList.add("bad");
-  }
-});
-
 /* ---------- price fetching ---------- */
 async function fetchPrices() {
   const btn = $("btn-fetch");
@@ -1803,9 +996,6 @@ async function followStartupFetch() {
 }
 
 /* ---------- wiring ---------- */
-new ResizeObserver(fitTrend).observe($("positions-tbody").parentElement.parentElement);
-wireSorting("positions", POSITION_COLUMNS, () => render({ keepInputs: true }));
-wireSorting("tx", TX_COLUMNS, renderTransactions);
 
 function setAllocMode(withBonds) {
   allocWithBonds = withBonds;
@@ -1847,40 +1037,11 @@ $("banner-close").addEventListener("click", () => {
   $("offline-banner").hidden = true;
 });
 
-/* ---------- XTB statement import ---------- */
-$("btn-import-xtb").addEventListener("click", () => $("import-file").click());
-$("import-file").addEventListener("change", async (e) => {
-  const file = e.target.files[0];
-  e.target.value = "";          // so the same file can be picked again
-  if (!file) return;
-  const btn = $("btn-import-xtb");
-  btn.disabled = true;
-  btn.textContent = "Importing…";
-  let text;
-  try {
-    const url = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
-    const payload = await api("/api/import/xtb", { file: url.slice(url.indexOf(",") + 1) });
-    adopt(payload);
-    text = payload.log;
-  } catch (err) {
-    text = "Not imported.\n\n" + err.message;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Import XTB statement…";
-  }
-  $("dlg-import-body").textContent = text;
-  $("dlg-import").showModal();
-});
 $("btn-add-company").addEventListener("click", () => companyDialog(null));
 $("company-form").addEventListener("submit", saveCompany);
 $("company-cancel").addEventListener("click", () => $("dlg-company").close());
 $("company-remove").addEventListener("click", () => { const p = editingCompany; $("dlg-company").close(); removeRow(p); });
-$("btn-edit-targets").addEventListener("click", () => showTab("rebalance"));
+$("btn-edit-targets").addEventListener("click", () => { showTab("rebalance"); openTargets(); });
 document.querySelectorAll('input[name="mode"]').forEach(r =>
   r.addEventListener("change", () => { previewExpanded = false; renderPreview(); }));
 $("contrib").addEventListener("input", () => {

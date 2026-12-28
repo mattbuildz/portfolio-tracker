@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import atexit
 import base64
+import copy
 import json
 import os
 import re
@@ -42,6 +43,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import webbrowser
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -61,6 +63,8 @@ import sec
 import snapshot
 import store
 import transcripts
+import undo
+import valuation
 import vault
 
 HOST = "127.0.0.1"
@@ -76,6 +80,7 @@ IMPORT_XTB = Path(__file__).resolve().parent.parent / "scripts" / "import-xtb.py
 # "that was the last window". Idleness can: no request for this long and the
 # process exits on its own. 0 keeps it running until it is killed.
 IDLE_MINUTES = float(os.environ.get("PORTFOLIO_IDLE_MINUTES", "30"))
+SLOW_BEAT = 15                  # seconds between two signs of life in a slow answer
 
 
 class PriceCache:
@@ -203,6 +208,45 @@ class PriceCache:
 
 CACHE = PriceCache()
 LAST_REQUEST = time.monotonic()
+LEDGER = threading.Lock()       # one change to the ledger at a time, so none is written over another
+
+
+def change_ledger(action: str, edit) -> dict:
+    """Run one change to the active portfolio's ledger and remember how to take it back.
+
+    `edit(state, pf)` changes the loaded state and may raise ValueError (a bad
+    request) or LookupError (no such row); then nothing is saved. Returns what
+    the change moved, for the page to say (positions.effect).
+    """
+    with LEDGER:
+        state = store.load()
+        before = copy.deepcopy(store.active_portfolio(state))
+        edit(state, store.active_portfolio(state))
+        store.save(state)
+        after = store.active_portfolio(store.load())
+        undo.push(after["id"], action, before, after)
+    return ledger_effect(before, after)
+
+
+def ledger_effect(before: dict, after: dict) -> dict:
+    return positions.effect(before["transactions"], after["transactions"], float(after.get("realised_opening") or 0))
+
+
+def find_trade(pf: dict, tx_id) -> dict:
+    hit = next((t for t in pf["transactions"] if t["id"] == tx_id), None)
+    if hit is None:
+        raise LookupError("no such transaction")
+    return hit
+
+
+def value_trade(tx_id) -> dict:
+    """The valuation window of one buy or sale (app/valuation.py)."""
+    state = store.load()
+    ledger = store.active_portfolio(state)["transactions"]
+    tx = find_trade({"transactions": ledger}, tx_id)
+    if tx["kind"] not in ("buy", "sell"):
+        raise ValueError("only a buy or a sale has a price to compare")
+    return valuation.of(tx, ledger, CACHE.price_for(tx["ticker"]), bond=tx["ticker"] in store.bond_specs(state))
 
 
 def restate_bond_buy(tx: dict, specs: dict, rows: list[dict]) -> dict:
@@ -285,6 +329,7 @@ def state_payload() -> dict:
         "active_name": active["name"],
         "holdings": rows,
         "transactions": ledger,
+        "undo": undo.describe(active),
         "realised": store.realised(active),
         "realised_by_scope": realised_by_scope,
         "returns": returns_by_scope,
@@ -371,6 +416,42 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, payload: dict, code: int = 200) -> None:
         self._send(json.dumps(payload).encode("utf-8"), "application/json; charset=utf-8", code)
 
+    def _json_slow(self, work) -> None:
+        """The answer of `work()`, a (payload, code), for something that can take minutes.
+
+        A browser gives up on a request that stays silent (Firefox after five minutes). So
+        when the work is not done within SLOW_BEAT seconds the answer starts anyway, as a 200
+        followed by a space every SLOW_BEAT seconds, which JSON ignores. The code is no
+        longer free to say then: an error carries it as `http_status` (see api() in app.js).
+        When the page is gone the work still finishes, and its result is on disk."""
+        done: dict = {}
+
+        def run():
+            try:
+                done["answer"] = work()
+            except Exception as exc:             # a silent thread would leave the page waiting for ever
+                traceback.print_exc()
+                done["answer"] = {"error": f"The app hit an error: {type(exc).__name__}."}, 500
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(SLOW_BEAT)
+        if not thread.is_alive():
+            return self._json(*done["answer"])
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            while thread.is_alive():
+                self.wfile.write(b" ")
+                self.wfile.flush()
+                self._touch()                    # the idle watchdog must not stop the app in the middle
+                thread.join(SLOW_BEAT)
+            payload, code = done["answer"]
+            self.wfile.write(json.dumps(payload if code == 200 else {**payload, "http_status": code}).encode("utf-8"))
+        except OSError:
+            pass                                 # the page was closed
+
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
@@ -386,60 +467,8 @@ class Handler(BaseHTTPRequestHandler):
         route = urlparse(self.path).path
         if route in ("/", "/index.html"):
             return self._file("index.html", "text/html; charset=utf-8")
-        if route == "/app.js":
-            return self._file("app.js", "text/javascript; charset=utf-8")
-        if route == "/visuals.js":
-            return self._file("visuals.js", "text/javascript; charset=utf-8")
-        if route == "/visuals.css":
-            return self._file("visuals.css", "text/css; charset=utf-8")
-        if route == "/holdings.js":
-            return self._file("holdings.js", "text/javascript; charset=utf-8")
-        if route == "/rebalance.js":
-            return self._file("rebalance.js", "text/javascript; charset=utf-8")
-        if route == "/company.js":
-            return self._file("company.js", "text/javascript; charset=utf-8")
-        if route == "/company.css":
-            return self._file("company.css", "text/css; charset=utf-8")
-        if route == "/theme.css":
-            return self._file("theme.css", "text/css; charset=utf-8")
-        if route == "/shell.css":
-            return self._file("shell.css", "text/css; charset=utf-8")
-        if route == "/shell.js":
-            return self._file("shell.js", "text/javascript; charset=utf-8")
-        if route == "/price.js":
-            return self._file("price.js", "text/javascript; charset=utf-8")
-        if route == "/financials.js":
-            return self._file("financials.js", "text/javascript; charset=utf-8")
-        if route == "/financials.css":
-            return self._file("financials.css", "text/css; charset=utf-8")
-        if route == "/overview.js":
-            return self._file("overview.js", "text/javascript; charset=utf-8")
-        if route == "/report.js":
-            return self._file("report.js", "text/javascript; charset=utf-8")
-        if route == "/watchlist.js":
-            return self._file("watchlist.js", "text/javascript; charset=utf-8")
-        if route == "/calendar.js":
-            return self._file("calendar.js", "text/javascript; charset=utf-8")
-        if route == "/performance.js":
-            return self._file("performance.js", "text/javascript; charset=utf-8")
-        if route == "/app.css":
-            return self._file("app.css", "text/css; charset=utf-8")
-        if route == "/chat.js":
-            return self._file("chat.js", "text/javascript; charset=utf-8")
-        if route == "/chat.css":
-            return self._file("chat.css", "text/css; charset=utf-8")
-        if route == "/chain.js":
-            return self._file("chain.js", "text/javascript; charset=utf-8")
-        if route == "/chain.css":
-            return self._file("chain.css", "text/css; charset=utf-8")
-        if route == "/chain-designs.js":
-            return self._file("chain-designs.js", "text/javascript; charset=utf-8")
-        if route == "/chain-designs.css":
-            return self._file("chain-designs.css", "text/css; charset=utf-8")
-        if route == "/news.js":
-            return self._file("news.js", "text/javascript; charset=utf-8")
-        if route == "/news.css":
-            return self._file("news.css", "text/css; charset=utf-8")
+        if re.fullmatch(r"/[a-z-]+\.(js|css)", route):       # flat names only, so nothing outside STATIC is reachable
+            return self._file(route[1:], "text/css; charset=utf-8" if route.endswith(".css") else "text/javascript; charset=utf-8")
         if route == "/api/chat/status":
             return self._json(chat.status())
         if route in ("/favicon.svg", "/favicon.ico"):
@@ -471,6 +500,25 @@ class Handler(BaseHTTPRequestHandler):
                                             set(store.bond_specs(state))))
         query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
         ticker = str(query.get("ticker", "")).strip().upper()
+        if route == "/api/transactions/preview":
+            # What a change would move, asked before it is made: a row struck out
+            # (`without`) or one added (the same fields as the POST takes).
+            pf = store.active_portfolio(store.load())
+            if query.get("without"):
+                rows = [t for t in pf["transactions"] if t["id"] != query["without"]]
+            else:
+                rows = pf["transactions"] + [store.new_transaction({
+                    "kind": query.get("kind"), "ticker": ticker, "date": _date(query.get("date")),
+                    **{k: _num(query.get(k)) for k in ("shares", "price", "fee", "ratio")}})]
+            return self._json(ledger_effect(pf, {**pf, "transactions": rows}))
+        if route == "/api/valuation":
+            # What the company was worth on the day of one trade, from the filings known then.
+            try:
+                return self._json(value_trade(query.get("id")))
+            except LookupError as exc:
+                return self._json({"error": str(exc)}, 404)
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
         if route in ("/api/news", "/api/news/article", "/api/news/events", "/api/news/reports", "/api/news/report"):
             return news.handle_get(self, route, query, news_scope)
         if route == "/api/company":
@@ -547,6 +595,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"has_key": True})
         try:
             self._handle_post(route, body)
+        except LookupError as exc:              # raised by change_ledger's edits, before anything was saved
+            self._json({"error": str(exc)}, 404)
+        except ValueError as exc:
+            self._json({"error": str(exc)}, 400)
         finally:
             # Every POST here is a change to the portfolio — a trade, a split, a
             # struck row, a retyped target weight, a switch to another portfolio.
@@ -620,28 +672,28 @@ class Handler(BaseHTTPRequestHandler):
             if price <= 0:
                 return self._json({"error": "price must be more than zero"}, 400)
 
-            state = store.load()
-            pf = store.active_portfolio(state)
-            if kind == "sell":
-                fits, held = positions.can_sell(pf["transactions"], ticker, qty)
-                if not fits:
-                    return self._json(
-                        {"error": f"you hold {held:.4f} {ticker} — cannot sell {qty:.4f}"}, 400)
+            target = _target(body.get("target"))
 
-            pf["transactions"].append(store.new_transaction({
-                "date": _date(body.get("date")), "kind": kind, "ticker": ticker,
-                "shares": qty, "price": price, "fee": _num(body.get("fee")),
-                "note": str(body.get("note") or ""),
-            }))
-            entry = pf.setdefault("meta", {}).setdefault(ticker, {})
-            entry["name"] = str(entry.get("name") or body.get("name") or ticker).strip()
-            entry.setdefault("target", 0.0)
-            if kind == "sell":
-                store.retire_targets(pf, [ticker])
-            store.save(state)
+            def edit(state, pf):
+                if kind == "sell":
+                    fits, held = positions.can_sell(pf["transactions"], ticker, qty)
+                    if not fits:
+                        raise ValueError(f"you hold {held:.4f} {ticker} — cannot sell {qty:.4f}")
+                pf["transactions"].append(store.new_transaction({
+                    "date": _date(body.get("date")), "kind": kind, "ticker": ticker,
+                    "shares": qty, "price": price, "fee": _num(body.get("fee")),
+                    "note": str(body.get("note") or ""), "target": target, "why": body.get("why"),
+                }))
+                entry = pf.setdefault("meta", {}).setdefault(ticker, {})
+                entry["name"] = str(entry.get("name") or body.get("name") or ticker).strip()
+                entry.setdefault("target", 0.0)
+                if kind == "sell":
+                    store.retire_targets(pf, [ticker])
+
+            effect = change_ledger("recorded", edit)
             if CACHE.price_for(ticker) is None:
                 CACHE.refresh([ticker])
-            return self._json(state_payload())
+            return self._json(state_payload() | {"effect": effect})
 
         if route == "/api/import/xtb":
             # Run as the same script the command line uses, so the check against
@@ -652,22 +704,24 @@ class Handler(BaseHTTPRequestHandler):
                 raw = b""
             if not raw:
                 return self._json({"error": "no statement file arrived"}, 400)
-            state = store.load()
-            with tempfile.TemporaryDirectory() as tmp:
+            with LEDGER, tempfile.TemporaryDirectory() as tmp:
+                before = store.active_portfolio(store.load())
                 statement = Path(tmp) / "statement.xlsx"
                 statement.write_bytes(raw)
                 run = subprocess.run(
-                    [sys.executable, str(IMPORT_XTB), str(statement), "--into", state["active"]],
+                    [sys.executable, str(IMPORT_XTB), str(statement), "--into", before["id"]],
                     capture_output=True, encoding="utf-8", timeout=120,
                     env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-            if run.returncode:
-                return self._json({"error": (run.stderr or run.stdout).strip()}, 400)
+                if run.returncode:
+                    return self._json({"error": (run.stderr or run.stdout).strip()}, 400)
+                after = store.find(store.load(), before["id"])
+                undo.push(before["id"], "imported", before, after)
             # A statement can bring in companies never priced this run.
             missing = [h["ticker"] for h in store.holdings(store.active_portfolio(store.load()))
                        if CACHE.price_for(h["ticker"]) is None]
             if missing:
                 CACHE.refresh(missing)
-            return self._json(state_payload() | {"log": run.stdout.strip()})
+            return self._json(state_payload() | {"log": run.stdout.strip(), "effect": ledger_effect(before, after)})
 
         if route == "/api/watch/hide":
             # Take a researched company off the watchlist, or put it back.
@@ -689,25 +743,44 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "a ticker is required"}, 400)
             if ratio <= 0:
                 return self._json({"error": "a split ratio must be more than zero"}, 400)
-            state = store.load()
-            pf = store.active_portfolio(state)
-            pf["transactions"].append(store.new_transaction({
-                "date": _date(body.get("date")), "kind": "split",
-                "ticker": ticker, "ratio": ratio, "note": str(body.get("note") or ""),
-            }))
-            store.save(state)
-            return self._json(state_payload())
+            effect = change_ledger("recorded", lambda state, pf: pf["transactions"].append(store.new_transaction({
+                "date": _date(body.get("date")), "kind": "split", "ticker": ticker, "ratio": ratio,
+                "note": str(body.get("note") or ""), "why": body.get("why"),
+            })))
+            return self._json(state_payload() | {"effect": effect})
 
         if route == "/api/transactions/delete":
-            # The undo the old design could not offer: strike the event and
-            # every derived number follows, because none of them were stored.
-            state = store.load()
-            pf = store.active_portfolio(state)
-            before = len(pf["transactions"])
-            pf["transactions"] = [t for t in pf["transactions"] if t["id"] != body.get("id")]
-            if len(pf["transactions"]) == before:
-                return self._json({"error": "no such transaction"}, 404)
-            store.save(state)
+            # Strike the event and every derived number follows, because none of
+            # them were stored.
+            effect = change_ledger("removed", lambda state, pf: pf["transactions"].remove(find_trade(pf, body.get("id"))))
+            return self._json(state_payload() | {"effect": effect})
+
+        if route == "/api/transactions/undo":
+            # The last trade recorded, removed, edited or imported since the app was started.
+            with LEDGER:
+                state = store.load()
+                pf = store.active_portfolio(state)
+                change, before = undo.last(pf["id"]), copy.deepcopy(pf)
+                if not change:
+                    raise LookupError("nothing to undo since the app was started")
+                undo.revert(pf, change)
+                store.save(state)
+                undo.drop(pf["id"])
+            missing = [h["ticker"] for h in store.holdings(pf) if CACHE.price_for(h["ticker"]) is None]
+            if missing:
+                CACHE.refresh(missing)
+            return self._json(state_payload() | {"effect": ledger_effect(before, pf)})
+
+        if route == "/api/valuation":
+            # The owner's target price and words about one trade. Nothing derived moves.
+            target, why = _target(body.get("target")), str(body.get("why") or "")
+
+            def edit(state, pf):
+                old = find_trade(pf, body.get("id"))
+                pf["transactions"][pf["transactions"].index(old)] = store.new_transaction(
+                    old | {"target": target, "why": why}) | {"id": old["id"]}
+
+            change_ledger("edited", edit)
             return self._json(state_payload())
 
         if route == "/api/holdings":
@@ -771,6 +844,15 @@ def _num(value) -> float:
         return max(0.0, float(str(value).replace(",", ".").strip() or 0))
     except (TypeError, ValueError):
         return 0.0
+
+
+def _target(value) -> float:
+    """A typed target price; empty means none. A word in its place is refused, not read as "none"."""
+    if value in (None, "") or not str(value).strip():
+        return 0.0
+    if _num(value) <= 0:
+        raise ValueError("a target price must be a number above zero")
+    return _num(value)
 
 
 def startup_fetch() -> None:

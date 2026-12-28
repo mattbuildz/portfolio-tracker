@@ -1,0 +1,158 @@
+/* Holdings: the shapes that turn between a map, bars and price cards, the lines of profit
+   by day, and the window of one company. The shapes are placed by holdings.js. */
+.ho-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; padding: 4px 18px 0; align-items: start; }
+#panel-holdings .viz-seg button { min-height: 28px; }
+
+/* ---------- one price chart, wherever it stands ---------- */
+.ho-plot { position: relative; display: block; width: 100%; height: 100%; min-width: 0; }
+.ho-plot .viz-pva { position: absolute; inset: 0; }
+.ho-plot .viz-mark { position: absolute; margin: -6.5px 0 0 -6.5px; pointer-events: none; }
+.ho-plot[data-many="true"] .viz-mark { width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+.ho-cur, .ho-dot { position: absolute; pointer-events: none; opacity: 0; }
+.ho-cur { top: -4px; bottom: -4px; width: 1px; background: var(--faint); }
+.ho-dot { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
+.ho-plot[data-on="true"] :is(.ho-cur, .ho-dot) { opacity: 1; }
+.ho-none { display: grid; place-items: center; height: 100%; font-size: 12px; color: var(--muted); text-align: center; }
+
+/* ---------- the shapes ---------- */
+.ho-stage { position: relative; }
+.ho-s { position: absolute; display: block; padding: 0; border: 0; border-radius: 7px; background: var(--card); color: var(--ink); text-align: left; overflow: hidden; }
+.ho-s > * { position: absolute; pointer-events: none; }
+.ho-s > b, .ho-s > span:not(.ho-pl) { white-space: nowrap; line-height: 1.3; }
+.ho-s > b { font-family: var(--mono); }
+.ho-s .pc { font-family: var(--mono); font-weight: 700; }
+.ho-s .am { font-family: var(--mono); }
+.ho-s :is(.nm, .am, .si) { color: var(--muted); }
+.ho-s .nm { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.ho-s .si { font-size: 11px; }
+.ho-s.right :is(.pc, .am) { transform: translateX(-100%); }
+.ho-fill { border-radius: 6px; transition: background-color .4s ease; }
+.ho-paid { width: 3px; border-radius: 2px; background: var(--ink); }
+.ho-stage[data-form="map"] .pva-price { stroke: currentColor; }
+.ho-stage[data-form="map"] :is(.pva-up, .pva-down, .pva-mine, .viz-mark, .ho-cur, .ho-dot, .ho-none),
+.ho-stage[data-form="bars"] :is(.pva-mine, .viz-mark, .ho-none) { opacity: 0; }
+.ho-stage[data-form="map"] .ho-s.on { box-shadow: 0 0 0 2px var(--ink); z-index: 1; }
+.ho-stage[data-form="bars"] .ho-s { border-radius: 0; box-shadow: inset 0 -1px 0 var(--line-soft); }
+.ho-stage[data-form="bars"] .ho-s:hover { background: var(--sunken); }
+.ho-stage[data-form="prices"] .ho-s { box-shadow: inset 0 0 0 1px var(--line); }
+.ho-stage[data-form="prices"] .ho-s:hover { box-shadow: inset 0 0 0 1px var(--blue); }
+.ho-stage[data-form="prices"] .ho-pl { pointer-events: auto; cursor: crosshair; touch-action: pan-y; }
+.ho-stage .ho-s:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.ho-zero { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--faint); opacity: 0; transition: opacity .3s ease; }
+.ho-stage[data-form="bars"] .ho-zero { opacity: 1; }
+
+/* ---------- figures of one company ---------- */
+.ho-side { min-width: 0; padding: 16px; border-radius: 6px; background: var(--sunken); }
+.ho-side .ms-t { font: 700 18px/1.2 var(--mono); color: var(--ink); }
+.ho-side .ms-n { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ho-side .ms-spark { height: 84px; margin: 14px 0 6px; }
+.ho-side .ms-spark:empty { height: 0; }
+.ho-side .ho-plot { cursor: crosshair; touch-action: pan-y; }
+.ho-side .ms-cap { font-size: 11px; color: var(--muted); }
+.ho-facts dl { margin: 12px 0 0; }
+.ho-facts dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.ho-facts dt { font-size: 12.5px; color: var(--muted); }
+.ho-facts dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); text-align: right; }
+.ho-facts dd small { display: block; font-size: 11.5px; }
+.ho-facts dd:not(.gain, .loss) small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.ho-facts dd.gain { color: var(--teal); }
+.ho-facts dd.loss { color: var(--red); }
+
+/* ---------- the day ---------- */
+.ho-day { display: flex; align-items: center; gap: 12px; }
+.ho-day[hidden] { display: none; }
+#map-day { padding: 14px 18px 0; }
+.ho-day label { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--body); }
+.ho-day output { width: 92px; font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.ho-day .btn { padding: 6px 11px; font-size: 12px; white-space: nowrap; }
+.ho-day input { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; --k: 100%; }
+.ho-day input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--blue) var(--k), var(--line) var(--k)); }
+.ho-day input::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--blue) var(--k), var(--line) var(--k)); }
+.ho-day input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; border: 3px solid var(--card); background: var(--blue); box-shadow: 0 0 0 1px var(--line); }
+.ho-day input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--card); background: var(--blue); box-shadow: 0 0 0 1px var(--line); }
+
+.ho-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; padding: 12px 18px 16px; font-size: 12px; color: var(--muted); }
+.ho-foot .viz-note { flex: 1 1 260px; }
+.ho-scale { display: inline-flex; align-items: center; gap: 9px; font-size: 11.5px; white-space: nowrap; }
+.ho-scale i { width: 150px; height: 10px; border-radius: 3px; }
+#map-key { padding: 0 18px 16px; }
+.ho-key[hidden] { display: none; }
+
+/* ---------- profit by day ---------- */
+.ho-story { padding: 20px 24px; }
+.ho-kick { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.ho-say { margin: 0 0 14px; max-width: 78ch; min-height: 61px; font: 600 21px/1.45 var(--head); color: var(--ink); letter-spacing: -.005em; text-wrap: pretty; }
+.ho-w { border: 0; background: none; padding: 0; font: 700 .95em/1.2 var(--mono); color: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.ho-w:hover { color: var(--blue-ink); text-decoration-color: currentColor; }
+.ho-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ho-pick { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-left: 8px; font-size: 12.5px; color: var(--muted); }
+.ho-pick b { color: var(--ink); }
+.ho-pick .num { font-weight: 600; }
+.ho-pick .btn { padding: 6px 11px; font-size: 12px; }
+.ho-chart { position: relative; min-height: 330px; margin-bottom: 8px; }
+#story-note { margin-top: 10px; }
+.ho-draw { cursor: crosshair; touch-action: pan-y; }
+.ho-draw svg { display: block; }
+.ho-draw .gr { stroke: var(--line-soft); }
+.ho-draw .zero { stroke: var(--faint); }
+.ho-draw .ax { font: 11px var(--mono); fill: var(--muted); }
+.ho-chart { --mix: 100%; }
+:root[data-theme="dark"] .ho-chart { --mix: 58%; }      /* the company colours are too dark for the dark card */
+.ho-draw path[data-t] { stroke: color-mix(in srgb, var(--co) var(--mix), #fff); }
+.ho-draw .ln, .ho-draw .lk { fill: none; stroke-linejoin: round; transition: opacity .2s ease; }
+.ho-draw .ln { stroke-width: 1.7; }
+.ho-draw .lk { stroke-width: 1; opacity: .55; }
+.ho-draw .ln.sum { stroke: var(--ink); stroke-width: 2.8; }
+.ho-draw .lk.sum { stroke: var(--ink); }
+.ho-draw .now line { stroke: var(--faint); }
+.ho-draw circle { fill: color-mix(in srgb, var(--co) var(--mix), #fff); stroke: var(--card); stroke-width: 1.6; stroke-dasharray: none; transition: opacity .2s ease; }
+.ho-draw circle.sum { fill: var(--ink); stroke-width: 2; }
+.ho-draw path.tm { stroke: var(--card); stroke-width: 1.6; paint-order: stroke; transition: opacity .2s ease; }
+.ho-draw .tm.buy { fill: var(--blue); }
+.ho-draw .tm.sell { fill: var(--amber); }
+/* With many companies the two the sentence names stand out, the others step back. */
+.ho-chart[data-many="true"] :is(.ln, circle):not(.sum, .lead) { opacity: .42; }
+.ho-chart[data-many="true"] .tm { opacity: .5; }
+.ho-chart :is(.ln, .lk, .tm, circle).dim, .ho-chart[data-many="true"] :is(.ln, .tm, circle).dim { opacity: .13; }
+.ho-chart :is(.ln, .lk, .tm, circle).lit, .ho-chart[data-many="true"] :is(.ln, .tm, circle).lit { opacity: 1; }
+.ho-draw .ln.lit { stroke-width: 2.8; }
+.ho-lab { position: absolute; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; padding: 0 4px 0 0; border: 0; border-radius: 3px; background: none; font: 700 12px/1 var(--mono); color: var(--ink); white-space: nowrap; transition: opacity .2s ease; }
+.ho-lab::before { content: ""; width: 8px; height: 4px; border-radius: 1px; background: color-mix(in srgb, var(--co) var(--mix), #fff); }
+.ho-lab.sum::before { background: var(--ink); }
+.ho-lab:hover { color: var(--blue-ink); }
+.ho-lab.dim { opacity: .5; }
+.ho-lab.dim:is(:hover, :focus-visible) { opacity: 1; }
+.ho-lab.lit { background: var(--sunken); }
+
+/* ---------- the window of one company ---------- */
+.ho-big { position: relative; padding: 18px 0; }
+.ho-slot { height: 220px; cursor: crosshair; touch-action: pan-y; }
+.ho-slot:has(.ho-none) { height: 60px; cursor: default; }
+.ho-hi, .ho-lo { position: absolute; left: 0; font-size: 11px; color: var(--muted); }
+.ho-hi { top: 0; }
+.ho-lo { bottom: 0; }
+.ho-read { min-height: 20px; margin: 4px 0 8px; font-size: 12.5px; color: var(--body); }
+.ho-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 6px; }
+.ho-win h3 { margin: 18px 0 8px; font: 700 13.5px/1.3 var(--head); color: var(--ink); }
+.ho-trades { list-style: none; max-height: 220px; margin: 0 0 14px; padding: 0; overflow: auto; font-size: 12.5px; }
+.ho-trades li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.ho-trades li span:last-child { margin-left: auto; color: var(--ink); }
+
+@media (min-width: 1001px) {
+  .ho-side { position: sticky; top: 66px; }      /* beside a long list of price cards the figures stay in sight */
+}
+@media (max-width: 1000px) {
+  .ho-body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .ho-story { padding: 18px 16px; }
+  .ho-say { font-size: 18px; min-height: 104px; }
+}
+@media (max-width: 560px) {
+  #panel-holdings .card-head .hint { flex-basis: 100%; }
+  .ho-two { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ho-day { flex-wrap: wrap; }
+  .ho-day label { flex: 1 1 100%; }
+  .ho-day output { flex: 1; width: auto; }
+  .ho-pick { flex: 1 1 100%; margin-left: 0; min-height: 36px; }
+}

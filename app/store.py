@@ -139,6 +139,11 @@ def new_transaction(fields: dict) -> dict:
         "ticker": str(fields.get("ticker", "")).strip().upper(),
         "note": str(fields.get("note") or "").strip(),
     }
+    # The owner's own words about the trade. Kept apart from `note`, which is what
+    # the XTB import recognises its rows by, and written only when there are any.
+    why = str(fields.get("why") or "").strip()
+    if why:
+        tx["why"] = why
     if kind == "split":
         tx["ratio"] = float(fields.get("ratio") or 0)
     elif kind == "income":
@@ -149,6 +154,8 @@ def new_transaction(fields: dict) -> dict:
         tx["fee"] = float(fields.get("fee") or 0)
         if kind == "sell" and fields.get("basis"):
             tx["basis"] = float(fields["basis"])    # open price of the lot a broker statement closed
+        if float(fields.get("target") or 0) > 0:
+            tx["target"] = float(fields["target"])  # price aimed at, on the same side of any split as `price`
     return tx
 
 

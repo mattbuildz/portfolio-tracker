@@ -34,8 +34,8 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import date
-from statistics import median
+from datetime import date, timedelta
+from statistics import covariance, median, variance
 import urllib.request
 from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
@@ -49,6 +49,8 @@ CHART_URL = "https://ts-api.cnbc.com/harmony/app/charts/1Y.json?symbol="
 BENCHMARKS = {"S&P 500": ".SPX", "NASDAQ 100": ".NDX", "SMH": "SMH"}
 RECENT_URL = "https://ts-api.cnbc.com/harmony/app/charts/5D.json?symbol="
 CACHE_SECONDS = 3600
+BETA_DAYS = 730                 # how far back a company's beta looks
+BETA_MIN = 60                   # fewer daily returns than this say nothing
 
 
 def _bars(url: str) -> list[dict]:
@@ -257,6 +259,29 @@ def series(transactions: list[dict], bars: dict[str, dict[str, float]],
             "value": [round(v, 2) for v in value], "invested": invested, "holdings": holdings}
 
 
+def betas(bars: dict[str, dict[str, float]], benches: dict[str, dict[str, float]],
+          tickers: list[str]) -> dict[str, dict[str, dict]]:
+    """Index -> ticker -> its beta to that index over the last two years, from the
+    daily closes both have; None when they share too few.
+
+    A company's own prices are enough, so one bought yesterday has a beta too.
+    """
+    out: dict[str, dict[str, dict]] = {}
+    for name, index in benches.items():
+        since = (date.fromisoformat(max(index)) - timedelta(days=BETA_DAYS)).isoformat()
+        out[name] = {}
+        for ticker in tickers:
+            own = bars[ticker]
+            days = sorted(d for d in own.keys() & index.keys() if d >= since)
+            x = [index[b] / index[a] - 1 for a, b in zip(days, days[1:])]
+            y = [own[b] / own[a] - 1 for a, b in zip(days, days[1:])]
+            beta = None
+            if len(x) >= BETA_MIN and variance(x) > 0:
+                beta = round(covariance(x, y) / variance(x), 4)
+            out[name][ticker] = {"beta": beta, "days": len(x)}
+    return out
+
+
 def build(transactions: list[dict], skip: set[str]) -> dict:
     """Fetch what the ledger and the benchmarks need, then draw the curves."""
     tickers = sorted({str(t.get("ticker", "")).strip().upper() for t in transactions} - skip)
@@ -268,5 +293,6 @@ def build(transactions: list[dict], skip: set[str]) -> dict:
     result = series([t for t in transactions if str(t.get("ticker", "")).strip().upper() not in skip],
                     bars, benches)
     result["parked"] = sorted(skip & {str(t.get("ticker", "")).strip().upper() for t in transactions})
+    result["betas"] = betas(bars, benches, sorted(result.get("holdings", {})))
     result["missing_benchmarks"] = [n for n in BENCHMARKS if n not in benches]
     return result

@@ -1,10 +1,10 @@
 "use strict";
 
-/* The Financials tab of a company: filed numbers from SEC EDGAR (app/sec.py,
-   GET /api/financials), six small charts on one time axis, and a drawer that
+/* The filed numbers of a company, from SEC EDGAR (app/sec.py, GET
+   /api/financials): the figures beside the chart on its page, their history as
+   something coPlot (price.js) can draw, the refresh button, and the tile that
    lists every filed fact behind every number — form, date, accession number,
-   link. Plain SVG, no library. company.js calls renderFinancials(body) when the
-   tab is open.
+   link. company.js decides when each is shown.
 
    The top half of this file is pure (numbers in, text or geometry out) and is
    what scripts/test_financials.js checks; the bottom half touches the page. */
@@ -16,7 +16,6 @@ const FIN_NAMES = {
 };
 const FIN_ROLE = { "3M": "three months", "6M": "six months", "9M": "nine months", FY: "year", "balance sheet": "balance sheet" };
 const FIN_DEBT_TAGS = /Debt|Borrowings|CommercialPaper/;
-const FIN_GEO = { W: 400, H: 240, L: 8, R: 8, T: 26, B: 34 };
 
 /* ------------------------------------------------------------- pure half */
 
@@ -66,14 +65,15 @@ function finChange(points, back, pct) {
 }
 
 /* Bars: one slot per period, a zero line, bars up for positive and down for
-   negative values. Missing values leave an empty slot. */
+   negative values. Missing values leave an empty slot. `geo.hi` makes room above
+   the tallest bar, `geo.bar` is the widest a bar may get. */
 function finBars(values, geo) {
   const { W, H, L, R, T, B } = geo, n = values.length;
   const nums = values.filter(v => v !== null && v !== undefined);
-  let lo = Math.min(0, ...nums), hi = Math.max(0, ...nums);
+  let lo = Math.min(0, ...nums), hi = Math.max(0, geo.hi || 0, ...nums);
   if (hi === lo) hi = lo + 1;
   const y = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
-  const slot = (W - L - R) / Math.max(1, n), w = slot * 0.68, zero = y(0);
+  const slot = (W - L - R) / Math.max(1, n), w = Math.min(slot * 0.68, geo.bar || Infinity), zero = y(0);
   const bars = values.map((v, i) => {
     const x = L + slot * i + (slot - w) / 2;
     if (v === null || v === undefined) return { i, x, w, v: null };
@@ -105,17 +105,10 @@ function finLines(lists, geo) {
   return { paths, x, y, slot, lo, hi };
 }
 
-/* Which slot is under a horizontal position (in viewBox units). */
-function finSlot(px, geo, n) {
-  const { W, L, R } = geo;
-  if (px < L || px > W - R || n < 1) return -1;
-  return Math.min(n - 1, Math.floor((px - L) / ((W - L - R) / n)));
-}
-
-/* Axis labels: every slot when there is room, otherwise every second, counted
+/* Axis labels: every slot when there is room, otherwise every `step`-th, counted
    from the newest so the last one always shows. */
-function finLabelIdx(n) {
-  const step = n > 8 ? 2 : 1, out = [];
+function finLabelIdx(n, step = n > 8 ? 2 : 1) {
+  const out = [];
   for (let i = n - 1; i >= 0; i -= step) out.unshift(i);
   return out;
 }
@@ -166,37 +159,140 @@ function finSourceRows(block) {
   return [...rows.values()].sort((a, b) => (a.periodEnd < b.periodEnd ? 1 : a.periodEnd > b.periodEnd ? -1 : a.tag < b.tag ? -1 : 1));
 }
 
-function finFactUnit(tag, used) {
+function finFactUnit(tag) {
   return /PerShare|EarningsPerShare/.test(tag) ? "USD/shares" : /Shares/.test(tag) ? "shares" : "USD";
+}
+
+/* Every point of both blocks that rests on a filing. */
+function finPoints(data) {
+  return ["quarterly", "annual"].flatMap(k => {
+    const b = data && data[k];
+    return b ? b.periods.flatMap((per, i) => FIN_METRICS.map(m => ({ block: k, metric: m, per, p: (b.series[m] || [])[i] })).filter(x => x.p)) : [];
+  });
+}
+
+/* The filings behind the numbers that came in after a day: [{accn, form, filed, url}], newest first. */
+function finFilingsSince(data, day) {
+  const seen = new Map();
+  for (const { p } of finPoints(data)) for (const s of p.src) if (s.accn && s.filed > day && !seen.has(s.accn)) seen.set(s.accn, s);
+  return [...seen.values()].sort((a, b) => (a.filed < b.filed ? 1 : -1));
+}
+
+/* A condition of the thesis next to the figure filed since. Only a condition that
+   opens with one of the filed metrics and then compares it ("Gross margin below
+   60%", "FY2026 revenue closes below $100B") can be answered; "AI revenue" or
+   "revenue from China" is another number, so it gets nothing. Returns
+   {metric, period, p, src} or null. */
+const FIN_SPOKEN = [
+  ["gross_margin", "gross margin|marża brutto"], ["operating_margin", "operating margin|marża operacyjna"],
+  ["revenue", "revenue|sales|przychód|przychody"], ["eps", "(?:diluted )?eps"],
+  ["fcf", "free cash flow|fcf|wolne przepływy(?: pieniężne)?"], ["net_debt", "net debt|dług netto"],
+];
+const FIN_COMPARES = "below|above|under|over|less|more|falls?|drops?|closes?|rises?|stays?|grows?|exceeds?|turns?|goes|is|<|>|" +
+  "poniżej|powyżej|spad\\S*|rośnie|wzrośnie|przekr\\S*|zejdzie|schodzi|będzie|jest";
+function finFiledSince(condition, data, day) {
+  const text = String(condition || "").trim();
+  const when = /^(?:(Q[1-4])\s*)?FY\s?(\d{2}|\d{4})\s+/i.exec(text), rest = when ? text.slice(when[0].length) : text;
+  const hit = FIN_SPOKEN.find(([, words]) => new RegExp("^(?:total |gaap )?(?:" + words + ")(?: gaap| \\(gaap\\))?\\s*(?:" + FIN_COMPARES + ")(?=[\\s$\\d]|$)", "i").test(rest));
+  if (!hit || !day) return null;
+  const fy = when ? 2000 + Number(when[2]) % 100 : null;
+  const found = finPoints(data).filter(x => x.metric === hit[0] && x.p.src.some(s => s.filed > day) &&
+    (!when ? x.block === "quarterly" : x.per.fy === fy && (when[1] ? "Q" + x.per.q === when[1].toUpperCase() : x.block === "annual")));
+  const last = found[found.length - 1];
+  return last ? { metric: hit[0], period: last.per.label, p: last.p, src: last.p.src.find(s => s.filed > day) } : null;
+}
+
+/* What a refresh brought, in a sentence. */
+function finWhatChanged(before, after) {
+  if (after.stale) return "The SEC could not be reached, so these are still the figures downloaded before.";
+  if (!before || !before.available) return after.available ? "The first copy is here." : "";
+  if (!after.available) return "";
+  if (after.fetched_at === before.fetched_at) return "This copy is less than a minute old.";
+  const key = x => x.block + x.metric + x.per.end, old = new Map(finPoints(before).map(x => [key(x), x.p.v]));
+  const had = new Set(finPoints(before).flatMap(x => x.p.src.map(s => s.accn)));
+  const filings = new Map(finPoints(after).flatMap(x => x.p.src).filter(s => !had.has(s.accn)).map(s => [s.accn, s.form + " filed " + s.filed]));
+  const restated = finPoints(after).filter(x => old.has(key(x)) && old.get(key(x)) !== x.p.v).length;
+  const added = after.quarterly.periods.map(p => p.label).filter(l => !before.quarterly.periods.some(p => p.label === l));
+  const parts = [filings.size ? "New: " + [...filings.values()].join(", ") : "", added.length ? added.join(", ") + " added" : "",
+    restated ? restated + (restated === 1 ? " figure" : " figures") + " changed" : ""].filter(Boolean);
+  return parts.length ? parts.join(" \u00b7 ") + "." : "Nothing new" + (after.latest_filed ? " since the filing of " + after.latest_filed : "") + ".";
 }
 
 /* ------------------------------------------------------------ page half */
 
-const FIN = { cache: new Map(), mode: "quarterly", filter: "all", focus: null };
+const FIN = { cache: new Map(), mode: "quarterly", filter: "all", focus: null, said: new Map() };   // said: what the last refresh brought, by ticker
 const FIN_TTL = 10 * 60 * 1000;
 
 const finChip = (chip) => '<span class="fin-chip ' + (chip === "sec" ? "sec" : "calc") + '">' + (chip === "sec" ? "SEC" : "Calculated") + "</span>";
 const finSafeUrl = (u) => (typeof u === "string" && u.startsWith("https://www.sec.gov/") ? u : "");
+const finLink = (s, text) => (finSafeUrl(s.url) ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + "</a>" : esc(text));
+const finData = (ticker) => (FIN.cache.get(ticker) || {}).data;
+const finHas = (data, mode) => !!(data && data.available && data[mode === "yearly" ? "annual" : "quarterly"].periods.length);
 
-function renderFinancials(body) {
-  const ticker = COMPANY;
-  body.innerHTML = '<div class="fin" id="fin-root"></div>';
+/* Quarters or years, whichever is chosen; the other one when the file has only that. */
+function finMode(data) { return finHas(data, FIN.mode) ? FIN.mode : FIN.mode === "yearly" ? "quarterly" : "yearly"; }
+function finBlock(data, mode) { return finHas(data, mode || finMode(data)) ? data[(mode || finMode(data)) === "yearly" ? "annual" : "quarterly"] : null; }
+
+function finUnits(S) {
+  const of = (m, floor) => finMoneyUnit(S[m].map(p => p && p.v), floor);
+  return { revenue: of("revenue"), fcf: of("fcf"), net_debt: of("net_debt"), shares: of("shares", 0.95e9) };
+}
+
+/* Asks the server (which asks the SEC once a day, or now when `force`), then has the page redraw what rests on it. */
+async function loadFinancials(ticker, force) {
   const hit = FIN.cache.get(ticker);
-  if (hit && Date.now() - hit.at < FIN_TTL) return drawFinancials(ticker, hit.data);
-  $("fin-root").innerHTML = '<section class="card fin-note"><p class="fin-msg">Loading filed numbers from the SEC\u2026</p></section>';
-  api("/api/financials?ticker=" + encodeURIComponent(ticker)).then(data => {
+  if (!force && hit && hit.data.available && Date.now() - hit.at < FIN_TTL) return figuresArrived(ticker);
+  const before = hit && hit.data;
+  try {
+    const data = await api("/api/financials?" + (force ? "refresh=1&" : "") + "ticker=" + encodeURIComponent(ticker));
     FIN.cache.set(ticker, { at: Date.now(), data });
-    if (COMPANY === ticker && COMPANY_TAB === "financials" && $("fin-root")) drawFinancials(ticker, data);
-  }).catch(err => {
-    if (COMPANY === ticker && COMPANY_TAB === "financials" && $("fin-root"))
-      $("fin-root").innerHTML = '<section class="card fin-note"><p class="fin-msg">The SEC data could not be loaded: ' + esc(err.message || "unavailable") + "</p></section>";
+    if (force) FIN.said.set(ticker, finWhatChanged(before, data));
+  } catch (err) {
+    const why = "The SEC data could not be loaded: " + (err.message || "unavailable") + ".";
+    if (before) FIN.said.set(ticker, why); else FIN.cache.set(ticker, { at: 0, data: { available: false, reason: "failed", message: why } });
+  }
+  figuresArrived(ticker);                                                  // company.js
+}
+
+async function refreshFinancials(ticker) {
+  const btn = $("fin-refresh");
+  btn.disabled = true; btn.textContent = "Checking the SEC\u2026";
+  await loadFinancials(ticker, true);
+  if (COMPANY === ticker && $("fin-refresh")) $("fin-refresh").focus({ preventScroll: true });
+}
+
+/* The six histories the filed numbers make; margins are two of them on one chart. */
+const FIN_CARDS = ["revenue", "margins", "eps", "fcf", "net_debt", "shares"];
+const finKey = (card) => (card === "margins" ? "operating_margin" : card);
+
+/* The figures beside the chart: the newest period of each history that has any. */
+function finFigures(data, mode) {
+  const block = finBlock(data, mode || (finHas(data, "quarterly") ? "quarterly" : "yearly"));
+  if (!block) return [];
+  const unit = finUnits(block.series);
+  return FIN_CARDS.filter(c => block.series[finKey(c)].some(Boolean) || (c === "margins" && block.series.gross_margin.some(Boolean))).map(c => {
+    const m = c === "margins" && !block.series.operating_margin.some(Boolean) ? "gross_margin" : finKey(c), pts = block.series[m];
+    let i = pts.length - 1;
+    while (i > 0 && !pts[i]) i--;                                          // the newest one filed
+    return { id: "f_" + c, name: c === "margins" ? FIN_NAMES[m] : FIN_NAMES[c], value: finTipValue(m, pts[i].v, unit[m]), sub: block.periods[i].label };
   });
 }
 
+/* The line under those figures: when the copy is from, what the last refresh brought, and the button. */
+function finRailNote(ticker) {
+  const data = finData(ticker);
+  if (!data) return '<p class="hint">Loading filed numbers from the SEC\u2026</p>';
+  const said = FIN.said.get(ticker), again = data.reason === "no_cik" ? "" :
+    '<button type="button" class="btn fin-refresh" id="fin-refresh" title="Download the SEC file again now instead of waiting for the 24-hour cache">Refresh from SEC</button>';
+  const when = data.fetched_at ? "Downloaded " + whenText(data.fetched_at) + (data.latest_filed ? " \u00b7 last filing " + data.latest_filed : "") : "";
+  return (data.available ? "" : '<p class="hint">' + (data.reason === "failed" ? "" : "<b>No SEC filings to show.</b> ") + esc(data.message || "Nothing came back from the SEC.") + "</p>") +
+    '<div class="co-sec-row">' + again + '<p class="hint" role="status">' + esc(when) +
+    (said || data.stale ? '<b class="' + (data.stale ? "warn" : "") + '">' + esc(said || "Offline copy: the SEC could not be reached.") + "</b>" : "") + "</p></div>";
+}
+
 function finCardSpec(metric, block, unit) {
-  const periods = block.periods, S = block.series, yearly = FIN.mode === "yearly";
-  const back = yearly ? 1 : 4, span = yearly ? "on the year before" : "on the year before";
-  const last = periods[periods.length - 1] || {};
+  const periods = block.periods, S = block.series, yearly = !periods.some(p => p.q);
+  const back = yearly ? 1 : 4, last = periods[periods.length - 1] || {};
   const name = yearly ? last.label : "Q" + last.q;
   const sign = (x) => (x >= 0 ? "up" : "down");
   const chipsOf = (...names) => {
@@ -208,7 +304,7 @@ function finCardSpec(metric, block, unit) {
     case "revenue": {
       const ch = finChange(S.revenue, back, true);
       return { title: "Revenue, $" + unit.revenue.sym, chips: chipsOf("revenue"),
-        sub: ch === null ? "Total revenue as filed" : name + " " + sign(ch) + " " + Math.abs(ch).toFixed(1) + "% " + span };
+        sub: ch === null ? "Total revenue as filed" : name + " " + sign(ch) + " " + Math.abs(ch).toFixed(1) + "% on the year before" };
     }
     case "margins": {
       const g = finChange(S.operating_margin, back, false);
@@ -224,9 +320,9 @@ function finCardSpec(metric, block, unit) {
       return { title: "Free cash flow, $" + unit.fcf.sym, chips: chipsOf("fcf"), sub: "Operating cash flow minus capex" };
     case "net_debt": {
       const ch = finChange(S.net_debt, back, false), lastv = ((S.net_debt || []).slice(-1)[0] || {}).v;
-      const word = lastv !== undefined && lastv < 0 ? "net cash" : "net debt";
       return { title: "Net debt, $" + unit.net_debt.sym, chips: chipsOf("net_debt"),
-        sub: "Debt minus cash and short-term investments" + (ch === null ? "" : ", " + (ch <= 0 ? "down $" : "up $") + finFmt("net_debt", Math.abs(ch), unit.net_debt) + unit.net_debt.sym + " in a year") + (word === "net cash" ? " (net cash)" : "") };
+        sub: "Debt minus cash and short-term investments" + (ch === null ? "" : ", " + (ch <= 0 ? "down $" : "up $") + finFmt("net_debt", Math.abs(ch), unit.net_debt) + unit.net_debt.sym + " in a year") +
+          (lastv !== undefined && lastv < 0 ? " (net cash)" : "") };
     }
     default: {
       const avg = (S.shares || []).some(p => p && /Full-year average/.test(p.note));
@@ -238,207 +334,32 @@ function finCardSpec(metric, block, unit) {
 
 const finSplitHint = (points) => ((points || []).some(p => p && /split/.test(p.note)) ? ". Dashed bars: before a stock split, not adjusted" : "");
 
-function drawFinancials(ticker, data) {
-  const root = $("fin-root");
-  if (!root) return;
-  if (!data || !data.available) {
-    root.innerHTML = '<section class="card fin-note"><p class="fin-msg"><b>No SEC filings to show.</b> ' +
-      esc((data && data.message) || "Nothing came back from the SEC.") + "</p>" +
-      (data && data.cik ? '<p class="hint">CIK ' + esc(data.cik) + "</p>" : "") + "</section>";
-    return;
+/* One history as coPlot draws it, with its title, line below it and chips. */
+function finPlotSpec(card, block, click) {
+  const S = block.series, unit = finUnits(S), head = finCardSpec(card, block, unit);
+  const top = (per) => "<b>" + esc(per.label) + " \u00b7 period ended " + esc(per.end) + "</b>";
+  const line = (m, p) => "<br>" + FIN_NAMES[m] + ' <span class="num">' + finTipValue(m, p && p.v, unit[m]) + "</span>";
+  const base = { ...head, click, ask: "Show the filings behind it" };
+  if (card === "margins") {
+    const g = S.gross_margin, o = S.operating_margin, pc = v => finFmt("gross_margin", v);
+    return { ...base, key: [["ink", "gross margin"], ["blue", "operating margin"]],
+      lines: [{ tone: "ink", vals: g.map(p => p && p.v), fmt: pc }, { tone: "blue", vals: o.map(p => p && p.v), fmt: pc }].filter(l => l.vals.some(v => v !== null)),
+      items: block.periods.map((per, i) => ({ name: per.label, group: per.fy, v: null, label: "gross " + pc(g[i] && g[i].v) + ", operating " + pc(o[i] && o[i].v),
+        tip: top(per) + line("gross_margin", g[i]) + line("operating_margin", o[i]) +
+          '<div class="fin-tip-how">' + finChip("calculated") + " Divided from filed revenue, gross profit and operating income</div>" + finTipSource(o[i] || g[i]) })) };
   }
-  const block = data[FIN.mode === "yearly" ? "annual" : "quarterly"];
-  if (!block || !block.periods.length) {
-    const missing = FIN.mode;
-    FIN.mode = "quarterly";
-    root.innerHTML = '<section class="card fin-note"><p class="fin-msg">The SEC file has no ' + esc(missing) + " figures for this company.</p></section>";
-    return;
-  }
-  const S = block.series;
-  const unit = {
-    revenue: finMoneyUnit(S.revenue.map(p => p && p.v)),
-    fcf: finMoneyUnit(S.fcf.map(p => p && p.v)),
-    net_debt: finMoneyUnit(S.net_debt.map(p => p && p.v)),
-    shares: finMoneyUnit(S.shares.map(p => p && p.v), 0.95e9),
-  };
-  const cards = ["revenue", "margins", "eps", "fcf", "net_debt", "shares"].map(m => {
-    const spec = finCardSpec(m, block, unit);
-    return '<section class="card fin-card" data-m="' + m + '"><div class="fin-head"><div><h3 class="fin-title">' + esc(spec.title) +
-      '</h3><div class="fin-sub">' + esc(spec.sub) + '</div></div><div class="fin-chips">' + spec.chips.map(finChip).join("") +
-      '</div></div><div class="fin-plot"><svg role="img" aria-label="' + esc(spec.title) + '"></svg><div class="ov-tip fin-tip"></div></div></section>';
-  }).join("");
-
-  const asOf = data.as_of ? "latest period ends " + data.as_of : "";
-  root.innerHTML =
-    '<div class="fin-key"><span>' + finChip("sec") + ' taken straight from a filing</span><span>' + finChip("calculated") +
-      ' our arithmetic on filed numbers, lighter bars</span>' +
-      '<div class="fin-seg" role="group" aria-label="Period">' +
-      ["quarterly", "yearly"].map(k => '<button type="button" data-mode="' + k + '" aria-pressed="' + (k === FIN.mode) + '">' + finCap(k) + "</button>").join("") +
-      '</div><button type="button" class="btn fin-refresh" id="fin-refresh" title="Download the SEC file again now instead of waiting for the 24-hour cache">Refresh from SEC</button></div>' +
-    (data.stale ? '<div class="fin-stale"><b>Offline copy.</b> The SEC could not be reached, so this is the file downloaded on ' +
-      esc((data.fetched_at || "").slice(0, 10)) + ".</div>" : "") +
-    '<div class="fin-grid">' + cards + "</div>" +
-    finSummary(data, block) +
-    '<details class="card fin-sources" id="fin-sources"' + (FIN.focus ? " open" : "") + "><summary><span class=\"fin-title\">Sources</span>" +
-      '<span class="hint" id="fin-src-count"></span></summary><div id="fin-src-body"></div></details>' +
-    '<p class="fin-foot">' + esc(data.entity || ticker) + " \u00b7 SEC EDGAR company facts \u00b7 " + esc(asOf) +
-      (data.latest_filed ? " \u00b7 last filing " + esc(data.latest_filed) : "") +
-      (data.fetched_at ? " \u00b7 downloaded " + esc(data.fetched_at.replace("T", " ").replace(/:\d\d\+00:00$/, " UTC")) : "") +
-      ' \u00b7 <a href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&amp;CIK=' + encodeURIComponent(data.cik) +
-      '&amp;type=10-&amp;dateb=&amp;owner=include&amp;count=40" target="_blank" rel="noopener noreferrer">All filings on EDGAR</a></p>';
-
-  $("fin-refresh").addEventListener("click", () => {
-    const btn = $("fin-refresh");
-    btn.disabled = true; btn.textContent = "Checking the SEC\u2026";
-    api("/api/financials?refresh=1&ticker=" + encodeURIComponent(ticker)).then(fresh => {
-      FIN.cache.set(ticker, { at: Date.now(), data: fresh });
-      if (COMPANY === ticker && COMPANY_TAB === "financials" && $("fin-root")) drawFinancials(ticker, fresh);
-    }).catch(err => { btn.disabled = false; btn.textContent = "Refresh failed: " + (err.message || "unavailable"); });
-  });
-  root.querySelectorAll(".fin-seg button").forEach(b => b.addEventListener("click", () => {
-    if (FIN.mode === b.dataset.mode) return;
-    FIN.mode = b.dataset.mode; FIN.focus = null;
-    drawFinancials(ticker, data);
-  }));
-  for (const card of root.querySelectorAll(".fin-card")) drawFinChart(card, card.dataset.m, block, unit);
-  drawFinSources(block);
-}
-
-/* The bar at the bottom: where the newest figure comes from, and the fiscal year. */
-function finSummary(data, block) {
-  const rev = block.series.revenue, last = rev.length - 1;
-  const p = rev[last], per = block.periods[last];
-  const links = (pt) => {
-    const seen = new Set(), out = [];
-    for (const s of pt.src) {
-      if (seen.has(s.accn)) continue;
-      seen.add(s.accn);
-      const url = finSafeUrl(s.url);
-      out.push(url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.form) + " " + esc(s.accn) + "</a>" : esc(s.form + " " + s.accn));
-    }
-    return out.join("");
-  };
-  const unit = finMoneyUnit(rev.map(x => x && x.v));
-  const newest = p ? '<div class="fin-sum-row"><b class="num">Revenue, ' + esc(per.label) + ": $" + finFmt("revenue", p.v, unit) + unit.sym + "</b>" +
-    finChip(p.chip) + '<span class="fin-sum-how">' + esc(finDerivation("revenue", p)) + '</span><span class="fin-sum-links">' + links(p) + "</span></div>" : "";
-
-  // The latest complete fiscal year, whichever view is open.
-  const ann = data.annual, ai = ann && ann.periods.length ? ann.periods.length - 1 : -1;
-  let tiles = "";
-  if (ai >= 0) {
-    const a = ann.series, name = ann.periods[ai].label;
-    const prior = a.revenue[ai - 1];
-    const yoy = a.revenue[ai] && prior ? (a.revenue[ai].v / prior.v - 1) * 100 : null;
-    const aUnit = finMoneyUnit(a.revenue.map(x => x && x.v)), fUnit = finMoneyUnit(a.fcf.map(x => x && x.v));
-    const t = (label, pt, text, extra) => pt ? '<div class="fin-tile"><div class="fin-tile-l">' + esc(label) + '</div><div class="fin-tile-v num">' + text +
-      '</div><div class="fin-tile-s">' + (extra ? '<span class="num">' + esc(extra) + "</span> " : "") + finChip(pt.chip) + "</div><div class=\"fin-tile-src\">" + links(pt) + "</div></div>" : "";
-    tiles = '<div class="fin-year"><div class="fin-year-h">Fiscal year ' + esc(name) + "</div><div class=\"fin-tiles\">" +
-      t("Revenue", a.revenue[ai], "$" + finFmt("revenue", a.revenue[ai] && a.revenue[ai].v, aUnit) + aUnit.sym, yoy === null ? "" : (yoy >= 0 ? "+" : "\u2212") + Math.abs(yoy).toFixed(1) + "% y/y") +
-      t("Gross margin", a.gross_margin[ai], a.gross_margin[ai] ? finFmt("gross_margin", a.gross_margin[ai].v) : "", "") +
-      t("Operating margin", a.operating_margin[ai], a.operating_margin[ai] ? finFmt("operating_margin", a.operating_margin[ai].v) : "", "") +
-      t("Diluted EPS", a.eps[ai], a.eps[ai] ? "$" + finFmt("eps", a.eps[ai].v) : "", "") +
-      t("Free cash flow", a.fcf[ai], a.fcf[ai] ? "$" + finFmt("fcf", a.fcf[ai].v, fUnit) + fUnit.sym : "", "") +
-      "</div></div>";
-  }
-  return '<section class="card fin-summary">' + newest + tiles + "</section>";
-}
-
-function drawFinChart(card, metric, block, unit) {
-  const svg = card.querySelector("svg"), tip = card.querySelector(".fin-tip"), wrap = card.querySelector(".fin-plot");
-  const G = FIN_GEO, n = block.periods.length, S = block.series;
-  svg.setAttribute("viewBox", `0 0 ${G.W} ${G.H}`);
-  let out = "";
-  const axis = (zeroY, xOf) => {
-    let s = `<line class="ov-gridline" x1="${G.L}" x2="${G.W - G.R}" y1="${zeroY}" y2="${zeroY}"/>`;
-    for (const i of finLabelIdx(n)) s += `<text class="ov-tick fin-x" x="${xOf(i)}" y="${G.H - 8}" text-anchor="middle">${esc(block.periods[i].label)}</text>`;
-    return s;
-  };
-  let tipFor;
-  if (metric === "margins") {
-    const gm = S.gross_margin.map(p => p && p.v), om = S.operating_margin.map(p => p && p.v);
-    const L = finLines([gm, om], G);
-    const bottom = G.H - G.B;
-    out += axis(bottom, L.x);
-    for (const f of [0.25, 0.5, 0.75]) out += `<line class="ov-gridline" x1="${G.L}" x2="${G.W - G.R}" y1="${(G.T + (bottom - G.T) * f).toFixed(1)}" y2="${(G.T + (bottom - G.T) * f).toFixed(1)}" opacity=".6"/>`;
-    [["gross", gm, "fin-line-a"], ["operating", om, "fin-line-b"]].forEach(([name, vals, cls], k) => {
-      out += `<path class="fin-line ${cls}" d="${L.paths[k]}"/>`;
-      vals.forEach((v, i) => { if (v !== null) out += `<circle class="fin-dot ${cls}" cx="${L.x(i).toFixed(1)}" cy="${L.y(v).toFixed(1)}" r="2.6"/>`; });
-      const first = vals.findIndex(v => v !== null), end = vals.length - 1 - [...vals].reverse().findIndex(v => v !== null);
-      if (first >= 0) {
-        out += `<text class="fin-endlab ${cls}" x="${(L.x(first) - 4).toFixed(1)}" y="${(L.y(vals[first]) + (k ? 17 : -8)).toFixed(1)}" text-anchor="start">${finFmt("gross_margin", vals[first])}</text>`;
-        out += `<text class="fin-endlab ${cls}" x="${(L.x(end) + 4).toFixed(1)}" y="${(L.y(vals[end]) - 8).toFixed(1)}" text-anchor="end">${finFmt("gross_margin", vals[end])}</text>`;
-        out += `<text class="fin-serlab ${cls}" x="${L.x(Math.floor((first + end) / 2)).toFixed(1)}" y="${(L.y(vals[Math.floor((first + end) / 2)] ?? vals[end]) + (k ? 16 : -9)).toFixed(1)}" text-anchor="middle">${name}</text>`;
-      }
-    });
-    out += '<line class="ov-cursor fin-cursor" y1="' + G.T + '" y2="' + bottom + '" visibility="hidden"/>';
-    tipFor = (i) => {
-      const a = S.gross_margin[i], b = S.operating_margin[i];
-      return { x: L.x(i), html: "<b>" + esc(block.periods[i].label) + " \u00b7 period ended " + esc(block.periods[i].end) + "</b>" +
-        `<div><span>Gross margin</span><span class="num">${finFmt("gross_margin", a && a.v)}</span></div>` +
-        `<div><span>Operating margin</span><span class="num">${finFmt("operating_margin", b && b.v)}</span></div>` +
-        '<div class="fin-tip-how">' + finChip("calculated") + " Divided from filed revenue, gross profit and operating income</div>" +
-        '<div class="fin-tip-src">' + finTipSource(b || a) + "</div>" };
-    };
-    svg._metric = "operating_margin";
-  } else {
-    const key = metric, pts = S[key], vals = pts.map(p => p && p.v);
-    const u = unit[key] || null;
-    const B = finBars(vals, G);
-    out += axis(B.zero, (i) => B.bars[i].x + B.bars[i].w / 2);
-    for (const b of B.bars) {
-      if (b.v === null) continue;
-      const cls = "fin-bar " + (pts[b.i].chip === "sec" ? "sec" : "calc") + (/split/.test(pts[b.i].note) ? " unadj" : "") + (b.v < 0 ? " neg" : "");
-      out += `<rect class="${cls}" x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" rx="2" data-i="${b.i}"/>`;
-      out += `<text class="fin-val num" x="${b.cx.toFixed(1)}" y="${b.labelY.toFixed(1)}" text-anchor="middle">${finFmt(key, b.v, u)}</text>`;
-    }
-    tipFor = (i) => {
-      const p = pts[i];
-      return { x: B.bars[i].x + B.bars[i].w / 2, html: "<b>" + esc(block.periods[i].label) + " \u00b7 period ended " + esc(block.periods[i].end) + "</b>" +
-        (p ? `<div><span>${FIN_NAMES[key]}</span><span class="num">${finTipValue(key, p.v, u)}</span></div>` +
-          '<div class="fin-tip-how">' + finChip(p.chip) + " " + esc(finDerivation(key, p)) + "</div>" +
-          finTipNotes(p) +
-          '<div class="fin-tip-src">' + finTipSource(p) + "</div>"
-          : '<div class="fin-tip-how">Not in the SEC file for this period</div>') };
-    };
-    svg._metric = key;
-  }
-  // One transparent slot per period catches the mouse, so thin bars are easy to hit.
-  const slot = (G.W - G.L - G.R) / n;
-  for (let i = 0; i < n; i++) out += `<rect class="fin-hit" x="${(G.L + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${G.H}" data-i="${i}"/>`;
-  svg.innerHTML = out;
-  const cursor = svg.querySelector(".fin-cursor");
-
-  const leave = () => { tip.dataset.on = "0"; svg.querySelectorAll(".fin-bar.on").forEach(e => e.classList.remove("on")); if (cursor) cursor.setAttribute("visibility", "hidden"); };
-  svg.addEventListener("mouseleave", leave);
-  svg.addEventListener("mousemove", (ev) => {
-    const hit = ev.target.closest ? ev.target.closest(".fin-hit") : null;
-    if (!hit) return leave();
-    const i = +hit.dataset.i, t = tipFor(i);
-    svg.querySelectorAll(".fin-bar.on").forEach(e => e.classList.remove("on"));
-    const bar = svg.querySelector('.fin-bar[data-i="' + i + '"]');
-    if (bar) bar.classList.add("on");
-    if (cursor) { cursor.setAttribute("x1", t.x); cursor.setAttribute("x2", t.x); cursor.setAttribute("visibility", "visible"); }
-    tip.innerHTML = t.html;
-    const at = wrap.getBoundingClientRect(), left = ev.clientX - at.left;
-    tip.style.left = left + "px"; tip.style.top = (ev.clientY - at.top) + "px";
-    tip.style.transform = left > at.width / 2 ? "translate(calc(-100% - 14px), 14px)" : "translate(14px, 14px)";
-    tip.dataset.on = "1";
-  });
-  svg.addEventListener("click", (ev) => {
-    const hit = ev.target.closest ? ev.target.closest(".fin-hit") : null;
-    if (!hit) return;
-    FIN.filter = svg._metric;
-    FIN.focus = { metric: svg._metric, end: block.periods[+hit.dataset.i].end };
-    drawFinSources(block);
-    const box = $("fin-sources");
-    box.open = true;
-    box.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
-  });
+  return { ...base, items: block.periods.map((per, i) => {
+    const p = S[card][i];
+    return p ? { name: per.label, group: per.fy, v: p.v, label: finFmt(card, p.v, unit[card]), tone: (p.chip === "sec" ? "" : "light") + (/split/.test(p.note) ? " unadj" : ""),
+      tip: top(per) + line(card, p) + '<div class="fin-tip-how">' + finChip(p.chip) + " " + esc(finDerivation(card, p)) + "</div>" + finTipNotes(p) + finTipSource(p) }
+      : { name: per.label, group: per.fy, v: null, label: "\u2013", tip: top(per) + '<div class="fin-tip-how">Not in the SEC file for this period</div>' };
+  }) };
 }
 
 function finTipValue(metric, v, u) {
   if (v === null || v === undefined) return "\u2013";
-  if (metric === "eps") return "$" + finFmt("eps", v);
+  if (metric === "eps") return (v < 0 ? "\u2212" : "") + "$" + finFmt("eps", Math.abs(v));
+  if (/margin/.test(metric)) return finFmt(metric, v);
   if (metric === "shares") return finFmt("shares", v, u) + u.sym;
   return (v < 0 ? "\u2212" : "") + "$" + finFmt(metric, Math.abs(v), u) + u.sym;
 }
@@ -453,32 +374,67 @@ function finTipNotes(p) {
 
 function finTipSource(p) {
   const s = p && p.src && p.src[0];
-  if (!s) return "";
-  return esc(s.form + " " + s.accn + " \u00b7 filed " + s.filed) + '<span class="fin-tip-click">Click for all filings</span>';
+  return s ? '<div class="fin-tip-src">' + esc(s.form + " " + s.accn + " \u00b7 filed " + s.filed) + "<br>Click for all filings</div>" : "";
 }
 
+/* ---- the "Filed facts" tile ---- */
+function finTile(data) {
+  const block = finBlock(data);
+  return '<div class="fin-key"><span>' + finChip("sec") + " taken straight from a filing</span><span>" + finChip("calculated") + " our arithmetic on filed numbers, lighter bars</span></div>" +
+    (data.stale ? '<div class="fin-stale"><b>Offline copy.</b> The SEC could not be reached, so this is the file downloaded on ' + esc((data.fetched_at || "").slice(0, 10)) + ".</div>" : "") +
+    finSummary(data, block) +
+    '<div id="fin-src-body"></div><p class="fin-foot">' + esc(data.entity || data.ticker) + " \u00b7 SEC EDGAR company facts" + (data.as_of ? " \u00b7 latest period ends " + esc(data.as_of) : "") +
+      (data.latest_filed ? " \u00b7 last filing " + esc(data.latest_filed) : "") +
+      (data.fetched_at ? " \u00b7 downloaded " + esc(data.fetched_at.replace("T", " ").replace(/:\d\d\+00:00$/, " UTC")) : "") +
+      ' \u00b7 <a href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&amp;CIK=' + encodeURIComponent(data.cik) +
+      '&amp;type=10-&amp;dateb=&amp;owner=include&amp;count=40" target="_blank" rel="noopener noreferrer">All filings on EDGAR</a></p>';
+}
+
+/* Where the newest figure comes from, and the latest complete fiscal year. */
+function finSummary(data, block) {
+  const rev = block.series.revenue, last = rev.length - 1, p = rev[last], per = block.periods[last];
+  const links = (pt) => pt.src.filter((s, i, all) => all.findIndex(x => x.accn === s.accn) === i).map(s => finLink(s, s.form + " " + s.accn)).join(" ");
+  const unit = finUnits(block.series);
+  const newest = p ? '<div class="fin-sum-row"><b class="num">Revenue, ' + esc(per.label) + ": " + finTipValue("revenue", p.v, unit.revenue) + "</b>" +
+    finChip(p.chip) + '<span class="fin-sum-how">' + esc(finDerivation("revenue", p)) + '</span><span class="fin-sum-links">' + links(p) + "</span></div>" : "";
+  const a = finBlock(data, "yearly");
+  let tiles = "";
+  if (a) {
+    const at = a.periods.length - 1, S = a.series, u = finUnits(S), growth = at ? finChange(S.revenue, 1, true) : null;
+    tiles = '<div class="fin-year"><div class="fin-year-h">Fiscal year ' + esc(a.periods[at].label) + '</div><div class="fin-tiles">' +
+      ["revenue", "gross_margin", "operating_margin", "eps", "fcf"].map(m => {
+        const pt = S[m][at];
+        return pt ? '<div class="fin-tile"><div class="fin-tile-l">' + FIN_NAMES[m] + '</div><div class="fin-tile-v num">' + finTipValue(m, pt.v, u[m]) + '</div><div class="fin-tile-s">' +
+          (m === "revenue" && growth !== null ? '<span class="num">' + pct(growth, 1) + " y/y</span> " : "") + finChip(pt.chip) + '</div><div class="fin-tile-src">' + links(pt) + "</div></div>" : "";
+      }).join("") + "</div></div>";
+  }
+  return '<div class="fin-summary">' + newest + tiles + "</div>";
+}
+
+/* Every filed fact behind the figures, with a filter; the rows of the bar that was pressed are marked. */
 function drawFinSources(block) {
-  const body = $("fin-src-body"), count = $("fin-src-count");
+  const body = $("fin-src-body");
   if (!body) return;
-  const all = finSourceRows(block);
-  const rows = all.filter(r => FIN.filter === "all" || r.used.includes(FIN.filter));
-  count.textContent = rows.length + " filed facts" + (FIN.filter === "all" ? "" : " for " + FIN_NAMES[FIN.filter].toLowerCase());
+  const rows = finSourceRows(block).filter(r => FIN.filter === "all" || r.used.includes(FIN.filter));
   body.innerHTML =
-    '<div class="fin-src-tools"><label>Show <select id="fin-src-filter"><option value="all">all metrics</option>' +
+    '<div class="fin-src-tools"><b>' + rows.length + " filed facts" + (FIN.filter === "all" ? "" : " for " + esc(FIN_NAMES[FIN.filter])) + '</b><label>Show <select id="fin-src-filter"><option value="all">all metrics</option>' +
     FIN_METRICS.map(m => '<option value="' + m + '"' + (m === FIN.filter ? " selected" : "") + ">" + esc(FIN_NAMES[m]) + "</option>").join("") +
     '</select></label><span class="hint">Every figure above is one of these facts or arithmetic on them. The accession number opens the filing on sec.gov.</span></div>' +
-    '<div class="fin-src-scroll"><table class="fin-table"><thead><tr><th>Period</th><th>Used for</th><th>Fact</th><th class="r">Value</th><th>XBRL tag</th><th>Form</th><th>Filed</th><th>Accession</th></tr></thead><tbody>' +
-    rows.map(r => {
-      const url = finSafeUrl(r.url), hl = FIN.focus && FIN.focus.end === r.periodEnd ? " class=\"hl\"" : "";
-      const unit = finFactUnit(r.tag);
-      return "<tr" + hl + "><td>" + esc(r.period) + "</td><td>" + r.used.map(m => esc(FIN_NAMES[m])).join(", ") + "</td><td>" +
-        esc(r.role === "balance sheet" ? "balance sheet at " + r.end : finCap(FIN_ROLE[r.role] || r.role) + " " + r.start + " \u2192 " + r.end) +
-        '</td><td class="r num">' + esc(finRaw(r.val, unit)) + '</td><td class="tag">' + esc(r.tag) + "</td><td>" + esc(r.form) + "</td><td class=\"num\">" + esc(r.filed) + "</td><td class=\"num\">" +
-        (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.accn) + "</a>" : esc(r.accn)) + "</td></tr>";
-    }).join("") + "</tbody></table></div>";
-  $("fin-src-filter").addEventListener("change", (e) => { FIN.filter = e.target.value; FIN.focus = null; drawFinSources(block); });
+    '<div class="fin-src-scroll" tabindex="0" role="region" aria-label="Filed facts"><table class="fin-table"><thead><tr><th>Period</th><th>Used for</th><th>Fact</th><th class="r">Value</th><th>XBRL tag</th><th>Form</th><th>Filed</th><th>Accession</th></tr></thead><tbody>' +
+    rows.map(r => "<tr" + (FIN.focus === r.periodEnd ? ' class="hl"' : "") + "><td>" + esc(r.period) + "</td><td>" + r.used.map(m => esc(FIN_NAMES[m])).join(", ") + "</td><td>" +
+      esc(r.role === "balance sheet" ? "balance sheet at " + r.end : finCap(FIN_ROLE[r.role] || r.role) + " " + r.start + " \u2192 " + r.end) +
+      '</td><td class="r num">' + esc(finRaw(r.val, finFactUnit(r.tag))) + '</td><td class="tag">' + esc(r.tag) + "</td><td>" + esc(r.form) + '</td><td class="num">' + esc(r.filed) + '</td><td class="num">' +
+      finLink(r, r.accn) + "</td></tr>").join("") + "</tbody></table></div>";
+  $("fin-src-filter").addEventListener("change", (e) => {
+    FIN.filter = e.target.value; FIN.focus = null;
+    drawFinSources(block);
+    $("fin-src-filter").focus();
+  });
+  const hl = body.querySelector("tr.hl");
+  if (hl) body.querySelector(".fin-src-scroll").scrollTop = hl.offsetTop - 60;
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { finMoneyUnit, finFmt, finRaw, finChange, finBars, finLines, finSlot, finLabelIdx, finDerivation, finSourceRows, FIN_GEO };
+  module.exports = { finMoneyUnit, finFmt, finRaw, finChange, finBars, finLines, finLabelIdx, finDerivation, finSourceRows,
+    finFilingsSince, finFiledSince, finWhatChanged };
 }
