@@ -1,0 +1,67 @@
+# Runs the tests on real Windows and Linux computers, and starts the app there the way the README says.
+name: tests
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, python: "3.9"}
+          - {os: windows-latest, python: "3.13"}
+          - {os: ubuntu-latest, python: "3.13"}
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PORTFOLIO_NO_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Tests
+        shell: bash
+        run: |
+          failed=""
+          for t in scripts/test_*.py; do echo "== $t"; python "$t" || failed="$failed $t"; done
+          for t in scripts/test_*.js; do echo "== $t"; node "$t" || failed="$failed $t"; done
+          [ -z "$failed" ] || { echo "FAILED:$failed"; exit 1; }
+
+      - name: Start the demo (Windows)
+        if: runner.os == 'Windows' && !cancelled()
+        shell: pwsh
+        run: |
+          $app = Start-Process python -ArgumentList 'app\server.py','--demo' -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          Start-Sleep 10
+          try {
+            $page = Invoke-WebRequest http://127.0.0.1:8778/
+            $state = Invoke-RestMethod http://127.0.0.1:8778/api/state
+            "page: $($page.StatusCode), $($page.Content.Length) characters, holdings: $($state.holdings.Count)"
+            if ($state.holdings.Count -ne 5) { throw "the demo portfolio did not load" }
+          } finally { Get-Content out.txt, err.txt; Stop-Process $app.Id -ErrorAction SilentlyContinue }
+
+      - name: Start from the Start Menu icon (Windows)
+        if: runner.os == 'Windows' && !cancelled()
+        shell: pwsh
+        run: |
+          $icon = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Portfolio.bat"
+          Get-Content $icon
+          $app = Start-Process cmd -ArgumentList '/c', "`"$icon`"" -PassThru
+          Start-Sleep 10
+          try {
+            $page = Invoke-WebRequest http://127.0.0.1:8777/
+            "page: $($page.StatusCode)"
+          } finally { Get-Content "$env:LOCALAPPDATA\Portfolio\portfolio-app.log"; taskkill /T /F /PID $app.Id }
+
+      - name: Start the demo (Linux)
+        if: runner.os == 'Linux' && !cancelled()
+        run: |
+          python app/server.py --demo & sleep 8
+          curl -sf http://127.0.0.1:8778/api/state | python -c "import json, sys; assert len(json.load(sys.stdin)['holdings']) == 5"

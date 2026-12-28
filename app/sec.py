@@ -108,7 +108,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        os.replace(tmp, path)
+        store.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -117,7 +117,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
         raise
 
 
-_tickers_failed_at = [0.0]
+_tickers_failed_at = [float("-inf")]      # never; 0 would mean "just now" on a computer that has just started
 _ticker_map_memo: dict = {}
 
 

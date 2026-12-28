@@ -170,7 +170,7 @@ def _write_json(path: Path, data) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, path)
+        store.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -850,9 +850,7 @@ def run_claude(message: str, timeout: float = BATCH_TIMEOUT, command=None) -> st
     if exe is None:
         raise ClassifyError("missing", chat.NOT_INSTALLED)
     try:
-        proc = subprocess.Popen((command or classify_command)(exe), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                env=chat.child_env(), cwd=chat.workdir(), start_new_session=True)
+        proc = chat.spawn((command or classify_command)(exe))
     except OSError as exc:
         raise ClassifyError("missing", f"Could not start Claude Code: {exc}") from exc
     try:
@@ -2611,9 +2609,9 @@ def extract(markup: str) -> tuple[str, str, str]:
     python = extractor_python()
     if python is not None:
         try:
-            done = subprocess.run([str(python), "-I", "-c", EXTRACT_SCRIPT], input=markup, capture_output=True,
+            done = subprocess.run([str(python), "-I", "-X", "utf8", "-c", EXTRACT_SCRIPT], input=markup, capture_output=True,
                                   text=True, encoding="utf-8", errors="replace", timeout=EXTRACT_TIMEOUT,
-                                  env={"PATH": os.environ.get("PATH", "")})
+                                  env={k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ})
             data = json.loads(done.stdout[done.stdout.index("{"):done.stdout.rindex("}") + 1])
             if done.returncode == 0 and isinstance(data, dict) and data.get("text"):
                 title = str(data.get("title") or "") or plain_extract(markup)[0]

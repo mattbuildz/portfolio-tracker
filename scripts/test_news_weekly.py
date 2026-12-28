@@ -10,7 +10,6 @@ import json
 import os
 import re
 import shutil
-import stat
 import sys
 import tempfile
 import threading
@@ -29,7 +28,7 @@ shutil.rmtree(data / "companies")                           # so the only profil
 (tmp / "local").mkdir()
 vault_dir = tmp / "vault"
 (vault_dir / "AVGO").mkdir(parents=True)
-(vault_dir / "AVGO" / "index.html").write_text("<h1>Broadcom Inc. — AVGO</h1>")
+(vault_dir / "AVGO" / "index.html").write_text("<h1>Broadcom Inc. — AVGO</h1>", "utf-8")
 CONDITION = "Prognoza przychodu AI na FY2027 spada poniżej progu"
 (vault_dir / "AVGO" / "profil.json").write_text(json.dumps({
     "ticker": "AVGO",
@@ -45,6 +44,7 @@ for var in ("PORTFOLIO_NEWS_WEIGH_MODEL", "PORTFOLIO_NEWS_ANALYZE_MODEL", "PORTF
 
 import news
 import server
+import standin
 
 BASE = datetime.now(timezone.utc)
 if BASE.hour == 23:                          # the report steps add an hour and must stay on the same day
@@ -400,9 +400,7 @@ assert news.events_listing(None, "MU")["total"] == 1
 
 # ---- the real commands, through a stand-in program ----------------------------------------------------------
 LOG = tmp / "calls.jsonl"
-FAKE = tmp / "fake-claude"
-FAKE.write_text(f'''#!{sys.executable}
-import json, os, sys
+FAKE = standin.install(tmp / "fake-claude", f'''import json, os, sys
 if sys.argv[1:3] == ["auth", "status"]:
     logged = os.environ.get("FAKE_AUTH", "oauth_token")
     print(json.dumps({{"loggedIn": logged != "none", "authMethod": logged}}))
@@ -410,7 +408,11 @@ if sys.argv[1:3] == ["auth", "status"]:
 stdin = sys.stdin.read()
 with open({str(LOG)!r}, "a") as f:
     f.write(json.dumps({{"argv": sys.argv[1:], "env": sorted(os.environ), "stdin": stdin}}) + "\\n")
-system = sys.argv[sys.argv.index("--system-prompt") + 1]
+a = sys.argv
+if "--system-prompt-file" in a:          # how the app passes it on Windows
+    system = open(a[a.index("--system-prompt-file") + 1], encoding="utf-8").read()
+else:
+    system = a[a.index("--system-prompt") + 1]
 if "redaktorem" in system:
     out = [json.dumps({{"event": "new", "title": "t", "business": "high", "thesis": None, "items": [int(l.split(".", 1)[0])]}})
            for l in stdin.splitlines() if l[:1].isdigit()]
@@ -421,7 +423,6 @@ else:
     text = "## Najważniejsze\\n- x [1]"
 print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": text, "usage": {{}}}}))
 ''')
-FAKE.chmod(FAKE.stat().st_mode | stat.S_IXUSR)
 os.environ["CLAUDE_BIN"] = str(FAKE)
 
 
@@ -664,7 +665,7 @@ assert len(news.load_analyses()) == 3                                           
 
 # -- a profile that cannot be read is not "no thesis" ---------------------------------------------------------------------
 (vault_dir / "MU").mkdir()
-(vault_dir / "MU" / "index.html").write_text("<h1>Micron Technology — MU</h1>")
+(vault_dir / "MU" / "index.html").write_text("<h1>Micron Technology — MU</h1>", "utf-8")
 (vault_dir / "MU" / "profil.json").write_text("{ not json")
 try:
     news.profile_context("MU")

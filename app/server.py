@@ -934,6 +934,9 @@ def cleanup_demo() -> None:
 
 def main() -> None:
     global DEMO
+    for stream in (sys.stdout, sys.stderr):      # a log file on Windows is not UTF-8 by itself, and a print could fail
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     if "--demo" in sys.argv[1:]:
         enter_demo()
     elif store.data_dir().resolve() == DEMO_SEED:

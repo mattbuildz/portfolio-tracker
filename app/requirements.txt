@@ -1,0 +1,3 @@
+# The app needs nothing from here: Python 3.9 or newer is enough.
+# Optional: Yahoo as a second price source. Without it, prices come from CNBC.
+curl_cffi

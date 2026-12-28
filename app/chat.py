@@ -35,6 +35,7 @@ import re
 import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 from datetime import date
@@ -44,6 +45,7 @@ import chain
 import store
 import vault
 
+WINDOWS = os.name == "nt"
 TIMEOUT_SECONDS = float(os.environ.get("PORTFOLIO_CHAT_TIMEOUT", "300"))
 MEDIA_TYPES = ("application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp")
 MAX_ATTACHMENTS = 10
@@ -94,8 +96,8 @@ def claude_bin() -> str | None:
     if explicit:
         found = shutil.which(explicit)
         return found
-    return shutil.which("claude") or (
-        str(p) if (p := Path.home() / ".local" / "bin" / "claude").is_file() else None)
+    native = Path.home() / ".local" / "bin" / ("claude.exe" if WINDOWS else "claude")
+    return shutil.which("claude") or (str(native) if native.is_file() else None)
 
 
 def child_env(base: dict | None = None) -> dict:
@@ -156,7 +158,7 @@ def status() -> dict:
     if exe is None:
         return {"installed": False, "ready": False, "message": NOT_INSTALLED}
     try:
-        done = subprocess.run([exe, "auth", "status"], capture_output=True, text=True, timeout=20,
+        done = subprocess.run([exe, "auth", "status"], capture_output=True, encoding="utf-8", errors="replace", timeout=20,
                               stdin=subprocess.DEVNULL, env=child_env(), cwd=workdir())
         text = done.stdout
         info = json.loads(text[text.index("{"):text.rindex("}") + 1])
@@ -480,12 +482,53 @@ _LOCK = threading.Lock()
 _ACTIVE: "Run | None" = None
 
 
+def spawn(cmd: list[str]) -> subprocess.Popen:
+    """Start one `claude` run; end it with _kill, which also removes the prompt file.
+
+    On Windows the system prompt goes in a file. npm installs claude there as a .cmd, and
+    cmd.exe cuts an argument at its first line break; a command line also has a length limit
+    that a long portfolio could pass."""
+    prompt_file = None
+    if WINDOWS:
+        at = cmd.index("--system-prompt")
+        fd, prompt_file = tempfile.mkstemp(prefix="portfolio-prompt-", suffix=".txt")
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(cmd[at + 1])
+        cmd = [*cmd[:at], "--system-prompt-file", prompt_file, *cmd[at + 2:]]
+    try:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, encoding="utf-8", errors="replace", env=child_env(),
+                                cwd=workdir(), start_new_session=True)
+    except OSError:
+        _remove(prompt_file)
+        raise
+    proc.prompt_file = prompt_file
+    return proc
+
+
+def _remove(path: str | None) -> None:
+    if path:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 def _kill(proc: subprocess.Popen) -> None:
     """End the child and anything it started."""
+    try:
+        _end(proc)
+    finally:
+        _remove(getattr(proc, "prompt_file", None))
+
+
+def _end(proc: subprocess.Popen) -> None:
     if proc.poll() is not None:
         return
     try:
-        if hasattr(os, "killpg"):
+        if WINDOWS:           # /T: the .cmd from npm is only a parent, the work is done by its child
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=10)
+        elif hasattr(os, "killpg"):
             os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
         else:
             proc.terminate()
@@ -496,7 +539,8 @@ def _kill(proc: subprocess.Popen) -> None:
                 os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
             else:
                 proc.kill()
-        except OSError:
+            proc.wait(timeout=3)
+        except (OSError, subprocess.TimeoutExpired):
             pass
 
 
@@ -623,9 +667,7 @@ def start(message: str, session_id: str | None, state: dict, model: str | None =
         if _ACTIVE is not None:
             raise Busy("The Analyst is still answering. Wait for it or stop it first.")
         try:
-            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    text=True, encoding="utf-8", errors="replace", env=child_env(),
-                                    cwd=workdir(), start_new_session=True)
+            proc = spawn(cmd)
         except OSError as exc:
             raise Unavailable(f"Could not start Claude Code: {exc}") from exc
         _ACTIVE = Run(proc, message)

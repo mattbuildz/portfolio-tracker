@@ -40,6 +40,7 @@ import json
 import os
 import re
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -247,6 +248,19 @@ def _normalise(state: dict) -> dict:
     return state
 
 
+def replace(tmp: str, target: Path) -> None:
+    """os.replace, but Windows refuses while another thread has the file open to read it,
+    which lasts a moment. So wait and try again there."""
+    for pause in (0.02, 0.05, 0.1, 0.3, 0.6):
+        try:
+            return os.replace(tmp, target)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            time.sleep(pause)
+    os.replace(tmp, target)
+
+
 def save(state: dict) -> None:
     d = data_dir()
     d.mkdir(parents=True, exist_ok=True)
@@ -255,7 +269,7 @@ def save(state: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(state, fh, indent=2, ensure_ascii=False)
-        os.replace(tmp, d / DATA_FILE)
+        replace(tmp, d / DATA_FILE)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)

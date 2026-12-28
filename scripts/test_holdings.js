@@ -26,7 +26,7 @@ out = history.series(ledger, bars, {})
 raw = {"AAA": {"2026-01-02": 4, "2026-01-05": 4, "2026-01-06": 4}}      # the source's closes are in today's shares, a fold on an early day is not
 out["fold"] = [{t: p["shares"] * bars[t][d] * raw.get(t, {}).get(d, 1) - p["cost"] for t, p in positions.fold([x for x in ledger if x["date"] <= d])[0].items()} for d in out["dates"]]
 print(json.dumps(out))`;
-const d = JSON.parse(execFileSync("python3", ["-B", "-c", python, path.join(__dirname, "..", "app")], { encoding: "utf8" }));
+const d = JSON.parse(execFileSync(process.platform === "win32" ? "python" : "python3", ["-B", "-c", python, path.join(__dirname, "..", "app")], { encoding: "utf8" }));
 const n = d.dates.length, { each, all } = H.profitByDay((t) => d.holdings[t], ["AAA", "BBB"], n);
 assert.strictEqual(n, 5);
 d.fold.forEach((fold, i) => {

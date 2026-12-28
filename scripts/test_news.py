@@ -9,7 +9,6 @@ import http.client
 import json
 import os
 import shutil
-import stat
 import sys
 import tempfile
 import threading
@@ -35,6 +34,7 @@ os.environ["ANTHROPIC_API_KEY"] = "not-a-real-key-for-tests"
 
 import news
 import server
+import standin
 import store
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
@@ -369,9 +369,7 @@ assert r["classified"] == 0                                                     
 
 # ---- the real command, through a stand-in program ----------------------------------------
 LOG = tmp / "calls.jsonl"
-FAKE = tmp / "fake-claude"
-FAKE.write_text(f'''#!{sys.executable}
-import json, os, sys
+FAKE = standin.install(tmp / "fake-claude", f'''import json, os, sys
 if sys.argv[1:3] == ["auth", "status"]:
     logged = os.environ.get("FAKE_AUTH", "oauth_token")
     print(json.dumps({{"loggedIn": logged != "none", "authMethod": logged}}))
@@ -388,7 +386,6 @@ nums = [l.split(".", 1)[0] for l in stdin.splitlines() if l[:1].isdigit()]
 text = "garbage" if mode == "garbage" else "\\n".join(n + "|KEEP|DEAL|3|Fakt po polsku" for n in nums)
 print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": text, "usage": {{}}}}))
 ''')
-FAKE.chmod(FAKE.stat().st_mode | stat.S_IXUSR)
 os.environ["CLAUDE_BIN"] = str(FAKE)
 os.environ["FAKE_MODE"] = "ok"
 (data / "news" / "decisions.json").unlink()                                            # start sorting from scratch

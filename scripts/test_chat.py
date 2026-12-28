@@ -9,7 +9,6 @@ import http.client
 import json
 import os
 import shutil
-import stat
 import sys
 import tempfile
 import threading
@@ -33,11 +32,10 @@ os.environ["CLAUDE_CODE_SIMPLE"] = "1"
 
 import chat
 import server
+import standin
 
 LOG = tmp / "calls.jsonl"
-FAKE = tmp / "fake-claude"
-FAKE.write_text(f'''#!{sys.executable}
-import json, os, sys, time
+FAKE = standin.install(tmp / "fake-claude", f'''import json, os, sys, time
 mode = os.environ.get("FAKE_MODE", "ok")
 if sys.argv[1:3] == ["auth", "status"]:
     logged = os.environ.get("FAKE_AUTH", "oauth_token")
@@ -85,7 +83,6 @@ else:
         out({{"type": "assistant", "message": {{"model": "m", "content": [{{"type": "text", "text": "Whole answer"}}]}}, "parent_tool_use_id": None}})
     out({{"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": "x"}})
 ''')
-FAKE.chmod(FAKE.stat().st_mode | stat.S_IXUSR)
 os.environ["CLAUDE_BIN"] = str(FAKE)
 
 

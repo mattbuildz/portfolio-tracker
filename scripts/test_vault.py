@@ -36,7 +36,10 @@ with tempfile.TemporaryDirectory() as tmp:
     (research / "nauka-x" / "index.html").write_text("x", "utf-8")
     (research / "NOPAGE").mkdir()                        # notes without an analysis
     (tmp / "secret.md").write_text("private", "utf-8")
-    (research / "AAA" / "leak").symlink_to(tmp / "secret.md")
+    try:
+        (research / "AAA" / "leak").symlink_to(tmp / "secret.md")
+    except OSError:                                      # Windows lets only some accounts make one
+        pass
 
     # The path file in the local folder is enough.
     (data / "vault-path.txt").write_text(str(research) + "\n", "utf-8")

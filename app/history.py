@@ -35,7 +35,7 @@ from __future__ import annotations
 import json
 import time
 from datetime import date, timedelta
-from statistics import covariance, median, variance
+from statistics import mean, median, variance
 import urllib.request
 from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
@@ -277,7 +277,8 @@ def betas(bars: dict[str, dict[str, float]], benches: dict[str, dict[str, float]
             y = [own[b] / own[a] - 1 for a, b in zip(days, days[1:])]
             beta, cov, var = None, None, None
             if len(x) >= BETA_MIN and variance(x) > 0:
-                cov, var = covariance(x, y), variance(x)
+                mx, my = mean(x), mean(y)          # statistics.covariance needs Python 3.10
+                cov, var = sum((a - mx) * (b - my) for a, b in zip(x, y)) / (len(x) - 1), variance(x)
                 beta = round(cov / var, 4)
             out[name][ticker] = {"beta": beta, "days": len(x), "cov": cov, "var": var}
     return out

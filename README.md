@@ -8,13 +8,25 @@ The same film, sharp and at 60 frames a second: [docs/demo.mp4](docs/demo.mp4). 
 
 It goes through the menu from top to bottom: 0:00 Overview · 0:13 Rebalance · 0:33 Holdings · 0:50 Trades · 1:02 Performance · 1:23 Watchlist · 1:31 Events · 1:51 Chain · 2:10 Calendar · 2:29 a company page · 3:01 a buy · 3:12 Analyst and dark mode.
 
+**macOS and Linux**
+
 ```bash
 git clone https://github.com/mattbuildz/portfolio-tracker.git investment-portfolio
 cd investment-portfolio
-python3 app/server.py --demo      # Windows: python app/server.py --demo
+python3 app/server.py --demo
 ```
 
-That opens the demo portfolio at [127.0.0.1:8778](http://127.0.0.1:8778/). There is nothing to install besides Python and no account to create. Leave out `--demo` to start your own.
+**Windows** (PowerShell)
+
+```powershell
+git clone https://github.com/mattbuildz/portfolio-tracker.git investment-portfolio
+cd investment-portfolio
+py app\server.py --demo
+```
+
+That opens the demo portfolio at [127.0.0.1:8778](http://127.0.0.1:8778/). Leave out `--demo` to start your own.
+
+There is no `pip install` step: the app uses only what comes with Python 3.9 or newer. No account is needed either.
 
 **On this page:** [The screens](#the-screens), including the [Calendar](#calendar) · [Claude without an API key](#claude-without-an-api-key) · [How the numbers are made](#how-the-numbers-are-made) · [What leaves your computer](#what-leaves-your-computer) · [Setup](#setup) · [Your data](#your-data) · [Limits](#limits)
 
@@ -249,12 +261,26 @@ The server answers only your own computer and refuses changes requested by any o
 
 ### 1. Start it
 
-You need Python 3.9 or newer (`python3 --version`; on Windows, `python --version`).
+You need Python 3.9 or newer. `python3 --version` tells you which one you have; on Windows it is `py --version`.
 
 ```bash
 python3 app/server.py          # your own portfolio, port 8777
 python3 app/server.py --demo   # the made-up one, port 8778
 ```
+
+On Windows, get Python and Git first if you don't have them, then open a new PowerShell window:
+
+```powershell
+winget install Python.Python.3.13
+winget install Git.Git
+```
+
+```powershell
+py app\server.py          # your own portfolio
+py app\server.py --demo   # the made-up one
+```
+
+If `py` isn't found, use `python`. I develop the app on a Mac. After every push, GitHub runs the tests and starts the app on Windows and Linux too: [see the results](https://github.com/mattbuildz/portfolio-tracker/actions).
 
 Your own portfolio starts empty. The demo works on a temporary copy, so nothing you do in it is kept, and both can run at once. The demo comes with trades and a Broadcom profile. The news, verdicts and supply chain in the film come from my own setup and aren't included.
 
@@ -272,10 +298,10 @@ python3 scripts/import-xtb.py statement.xlsx --into "Main Portfolio"
 
 | To get | Do this |
 |---|---|
-| Events and the Analyst | install [Claude Code](https://claude.com/claude-code), then `claude auth login` |
+| Events and the Analyst | install [Claude Code](https://claude.com/claude-code), then `claude auth login`. If the app says it isn't installed, set `CLAUDE_BIN` to the full path of the program |
 | Headlines, not only SEC filings | set `FINNHUB_API_KEY` to a free key from [Finnhub](https://finnhub.io/) and restart the app |
 | Earnings-call transcripts | paste a free [Alpha Vantage key](https://www.alphavantage.co/support/#api-key) on a company's page |
-| Yahoo as a second price source | `pip3 install curl_cffi` |
+| Yahoo as a second price source | `python3 -m pip install -r app/requirements.txt` (Windows: `py -m pip install -r app\requirements.txt`) |
 | A Markdown file of your positions, for your notes | set `PORTFOLIO_SNAPSHOT_FILE`; it is automatic if you have `~/Documents` |
 
 ### 4. Open it like any other app
