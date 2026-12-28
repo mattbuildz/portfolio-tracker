@@ -428,9 +428,14 @@ What leaves the machine: ticker symbols, sent to the price source; a company's S
 number, sent to SEC EDGAR for its filings; tickers and company names, sent to the
 news sources when you refresh news (and to Claude's web search for a company those
 sources do not cover); headlines, articles and your written theses,
-sent to Claude when you sort, weigh or analyze them, and what you ask the Analyst;
-and, only when you fetch a transcript, a ticker, a quarter and your API key, sent
-to Alpha Vantage. No amount, share count or price paid is sent anywhere.
+sent to Claude when you sort, weigh or analyze them; and, only when you fetch a
+transcript, a ticker, a quarter and your API key, sent to Alpha Vantage. None of
+these carries an amount, a share count or a price paid.
+
+The Analyst is the exception. When you send it a question, Claude gets the question
+and the portfolio with it: shares, average prices, values, profit and the latest
+trades. Without that it could not answer about your own positions. Nothing is sent
+until you press send.
 
 The server listens on 127.0.0.1 only and refuses POST requests from other
 origins, so another web page open in the same browser cannot write to the

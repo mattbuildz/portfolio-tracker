@@ -1,157 +1,328 @@
-# Investment Portfolio
+# Portfolio Tracker
 
-A local portfolio app for people who already track positions at a broker and need three things the broker does badly:
+A portfolio app that runs on your own computer. It keeps your trades, shows how far you are from the weights you chose, and has Claude check the week's news against the reasons you own each company.
 
-- **Rebalance against target weights.** Set the weight you want for each company; the app shows the drift and a plan to close it.
-- **A clean ledger** that matches the statement line for line, so the same numbers can sit next to your company research notes.
-- **A company view** that puts what you hold next to why you hold it: a thesis, charts and earnings-call transcripts, one company at a time.
+![The whole app in three and a half minutes, tab by tab: overview, rebalance, holdings, trades, performance, watchlist, events, chain and calendar, then a company page, a buy, the Analyst and dark mode](docs/demo.gif)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/pipeline-dark.png">
-  <img src="docs/diagrams/pipeline-light.png" alt="Four inputs feed four steps. Stored transactions are replayed into positions, fetched prices turn positions into values and weights, stored target weights turn weights into drift, and a typed contribution amount turns drift into a rebalance plan. In the demo portfolio nine trades give five positions." width="100%">
-</picture>
+The same film, sharp and at 60 frames a second: [docs/demo.mp4](docs/demo.mp4). The trades, the watchlist and the calendar dates in it are made up. The prices and headlines are real.
 
-![The demo portfolio: buy, sell, add a company, rebalance, and the company view](docs/demo.gif)
-
-The same walkthrough as a [full-resolution video](docs/demo.mp4). Everything in it, and every figure in the diagrams on this page, is the [demo portfolio](#setup): made-up trades, real prices.
-
-It runs on your machine, on the Python standard library alone: no `pip install`, no build step, no npm, no account, no server but yours.
-
-```bash
-python3 app/server.py   # Windows: python app/server.py
-```
-
-Opens [http://127.0.0.1:8777/](http://127.0.0.1:8777/). New here? [Setup](#setup) has the whole install in one place. What leaves the machine: ticker symbols, to ask what they cost; a ticker, a quarter and your Alpha Vantage API key, only when you click for an earnings-call transcript; a company's SEC number to SEC EDGAR, for the filings behind its financials and behind a trade you click; and a currency code to NBP if you hold a savings bond. No amount is ever sent. [How it works](#how-it-works) draws the main ones, and [`app/README.md`](app/README.md#data) lists all of them.
-
-## What the app does
-
-- **Overview.** Tiles for value, profit, return, CAGR, weights against targets and important news; click one and it opens full width while the others shrink to a strip. Below, the holdings as tiles or as a table: price against your average, value, profit, weight and drift. Open a company to see its transactions with the average price building up after each one.
-- **Rebalance.** One track per company: the dot is its weight, the marker its target, which you drag or type. A slider sets the new money, and the order for each company follows as you move it: contribute-only, which never sells, or full. One tile opens into a circle that a balanced portfolio fills exactly. At the bottom, how large one company may be: a ceiling from the loss you accept and from how the companies move together, with the reasons, what would change it, and every formula worked out on your numbers.
-- **Holdings.** One shape per company that turns from a map into bars and into a chart of its price against your average, with your buys and sales marked, now or on any past day. Under it, the unrealised profit of every company day by day.
-- **Trades.** The ledger, newest first, with what each sale realised, as a table or as marks on the price line. Strike a row and everything after it is recomputed; undo takes back the last change. Click a trade to compare its day with today: price, market value, P/S, P/E, growth and margin from the SEC filings known on that day, and the upside to a target price if you typed one.
-- **Performance.** Three charts from daily closes (CNBC, downloaded at most once an hour; it goes back about two years, and every day downloaded is kept in `data/closes/`): the time-weighted return (dividends and interest included) against the S&P 500, NASDAQ 100, SMH and a flat 5% a year, or, from the menu on that chart, the money-weighted return (XIRR) with each of your payments put into the index on the same day, the plain profit over the money paid in, or how far your picks are ahead of an index at your portfolio's risk; the value of what you hold against the net money paid in (dividends and interest lower it, as at myfund); and the profit between them, day by day. Beside them, against SMH, NASDAQ 100 or the S&P 500: your result on the money paid in, as XIRR and as TWR next to what the index would have made at your portfolio's risk, the beta of each company and of the portfolio today, and alpha with its margin of error. A bond and any ticker CNBC does not know are left out and named under the first chart.
-- **Company.** Opens from a holding: the position, its company profile if it has one, and earnings-call transcripts (see [Status](#status)).
-
-**Profit and return.** Each has its own tile on Overview. *Realised profit* and *Unrealised profit* are shown apart: one is settled, the other moves with every quote. Their sum, with dividends and interest net of tax (*income*, imported from your XTB statement), is *Overall profit*, with *Total return* (overall profit over everything you paid for buys) and *CAGR* beside it. CAGR is money-weighted (XIRR, each buy, sale and income payment counted from its own date) simple (the total return carried to a year) or time-weighted (TWR, the Performance line carried to a year, listed shares only), and each can be read since your first purchase or over the last 1, 3 or 5 years. A window that reaches past your first purchase equals "since first purchase"; one that lands inside the history shows nothing, because the app keeps no price history; only TWR, read from downloaded closes, still works there. A CAGR from under a year of data is an extrapolation and says so on the card.
-
-**Equities / With bonds.** If you hold a Polish savings bond, a switch in the top bar decides whether it counts: in *Equities* the bond is left out of value, profits, return, CAGR, the weights and the tables; in *With bonds* it is in. Drift is always equities only. A bond bought in PLN is judged by the interest it accrued, not by the zloty's move against the dollar.
-
-Commission is recorded but kept out of the average price, so it matches your broker's statement line for line; [`CONTEXT.md`](CONTEXT.md) explains why. Prices come from Yahoo, then CNBC, then the last known price, each labelled with its source and time.
-
-## Why this exists
-
-Broker apps are fine at "what do I hold?". They are awkward at "how far am I from the weights I chose?" and useless at "what do I believe about this company?". This project is the join between those: the ledger and the rebalance plan live in this app, the thesis and filings live in your notes, and the company view shows a profile from those notes next to the position.
-
-It is not a research terminal and does no research. The analysis of a single name is written elsewhere and the app displays the result, which keeps the price fetcher and the ledger free of opinions.
-
-## How it works
-
-**Transactions are the only thing stored.** Share counts, average prices and realised profit are replayed from the ledger every time the app opens, so striking a mistyped trade recomputes everything after it, and a trade backdated into the middle of the history lands in the right place.
-
-The page talks only to the server on your machine, and the server keeps everything in plain files. The diagram shows the requests for prices, transcripts and the exchange rate; filings from SEC EDGAR and news are fetched the same way. None of them carries an amount:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/machine-boundary-dark.png">
-  <img src="docs/diagrams/machine-boundary-light.png" alt="Inside the machine a browser tab talks only to a local server on 127.0.0.1, and the server reads and writes plain files. Four requests cross the edge: one ticker per call to Yahoo Finance, tickers in one call to CNBC, a ticker, quarter and API key to Alpha Vantage only on a click, and a currency code to NBP only when a savings bond is held. No amount, share count or price paid is sent." width="100%">
-</picture>
-
-## Status
-
-Version 1, in use on a real portfolio. It works today: the ledger (buys, sells, splits, income), positions replayed from it, live quotes with a fallback chain, overall profit, return and CAGR, drift against target weights, contribute-only and full rebalance plans, XTB statement import, a company view, a read-only Markdown status export meant to sit in your notes (see [`how-to-use.md`](how-to-use.md)), and a double-click launcher on macOS, Windows and Linux.
-
-The company view opens with *View* on any holding (*Profile* when the company has one):
-
-- **Position.** Price, weight against target, drift and profit for that one company.
-- **Company profile**, when a company has one. Thesis, the assumption hidden in management's guidance, revenue, segment, margin and debt charts, a scorecard, the conditions that would break the thesis, risks, and the earnings call in short. It is a JSON file, `companies/<TICKER>.json` in the data folder, and the app only displays it. The demo ships one for AVGO.
-- **Earnings-call transcripts** for any ticker, split by speaker and searchable. They are fetched only when you click, from [Alpha Vantage](https://www.alphavantage.co/support/#api-key) with a free key, and kept on your machine. The key sits in `secrets.json`, readable only by you, and is never sent back to the page.
-
-What it does not do: no AI inside the app, and no advice. It never says what to buy.
-
-## Getting started
-
-With the server running ([Setup](#setup)):
-
-1. **Add company…** to add a ticker and its target weight before you buy it.
-2. **Buy…** / **Sell…** to record trades, or **Transactions → Record transaction…** for an old trade or a split.
-3. Optional: **View** on a holding, then paste a free Alpha Vantage key to fetch earnings-call transcripts. To give a company a profile, put `companies/<TICKER>.json` in the data folder; copy [`demo/companies/AVGO.json`](demo/companies/AVGO.json) for the shape.
-
-Already have an account statement from XTB? `python3 scripts/import-xtb.py statement.xlsx` shows what it would import without writing anything; add `--into "Main Portfolio"` to commit it (`python` on Windows).
-
-The launcher, the optional extras and what to do after moving the folder are in [Setup](#setup); day-to-day use is in [`how-to-use.md`](how-to-use.md).
-
-## Where your data lives
-
-`data/portfolios.json`, next to the code, in plain JSON you can read, copy and edit by hand: the transaction ledger plus each portfolio's target weights. Company profiles go in `data/companies/`. The only thing keeping the file out of commits is `.gitignore`, and deleting this directory deletes your data with it, so keep a copy somewhere else if it matters to you.
-
-Put it somewhere else with `PORTFOLIO_DATA_DIR`: `PORTFOLIO_DATA_DIR=/some/path python3 app/server.py` on macOS and Linux, `set PORTFOLIO_DATA_DIR=C:\some\path` before `python app/server.py` on Windows cmd, `$env:PORTFOLIO_DATA_DIR = "C:\some\path"` in PowerShell. Your Alpha Vantage key (`secrets.json`) and fetched transcripts (`transcripts/`) sit in the data folder too; `PORTFOLIO_LOCAL_DIR` moves just those two, and `--demo` leaves it pointed at your normal folder so they survive the throwaway demo copy.
-
-## Setup
-
-Everything below is the whole install. There is no `pip install`, no build step and no account.
-
-**1. You need Python 3.9 or newer.** Check with `python3 --version` (`python --version` on Windows). On macOS, `brew install python` or the installer from [python.org](https://www.python.org/downloads/) will do; Linux ships it.
-
-**2. Get the code.**
+It goes through the menu from top to bottom: 0:00 Overview · 0:13 Rebalance · 0:33 Holdings · 0:50 Trades · 1:02 Performance · 1:23 Watchlist · 1:31 Events · 1:51 Chain · 2:10 Calendar · 2:29 a company page · 3:01 a buy · 3:12 Analyst and dark mode.
 
 ```bash
 git clone https://github.com/mattbuildz/portfolio-tracker.git investment-portfolio
 cd investment-portfolio
+python3 app/server.py --demo      # Windows: python app/server.py --demo
 ```
 
-Or download the repository as a ZIP and unpack it. The folder can live anywhere, but see [moving it](#moving-or-updating) before you move it later.
+That opens the demo portfolio at [127.0.0.1:8778](http://127.0.0.1:8778/). There is nothing to install besides Python and no account to create. Leave out `--demo` to start your own.
 
-**3. Start it.** Two ways, same app:
+**On this page:** [The screens](#the-screens), including the [Calendar](#calendar) · [Claude without an API key](#claude-without-an-api-key) · [How the numbers are made](#how-the-numbers-are-made) · [What leaves your computer](#what-leaves-your-computer) · [Setup](#setup) · [Your data](#your-data) · [Limits](#limits)
 
-```bash
-python3 app/server.py          # your own portfolio (Windows: python app/server.py)
-python3 app/server.py --demo   # a made-up one, to look around first
-```
+## Why I built it
 
-Your own: opens [http://127.0.0.1:8777/](http://127.0.0.1:8777/) in your browser, creates `data/portfolios.json` with one empty portfolio, and fetches prices in the background.
+My broker tells me what I hold. It doesn't tell me how far I am from the weights I chose, and it has no place to write down why I bought something. So I read the news about my companies without a clear question to ask of it.
 
-The demo: five made-up AI-hardware and data companies, with a company profile for Broadcom, on its own port, [http://127.0.0.1:8778/](http://127.0.0.1:8778/). It works on a temporary copy of [`demo/`](demo/) that is deleted when the app stops, so nothing you record in it touches the repository or your real portfolio. It writes no status export, installs no launcher, and only an Alpha Vantage key and fetched transcripts outlive it. It can run next to the real app, since the ports differ.
+The news part began as a separate project, [Stock Market News Digest](https://github.com/mattbuildz/stock-market-news-digest), which paid for a model API. I moved the idea in here, next to the portfolio, and swapped the API for the `claude` command that was already signed in on my Mac.
 
-**4. Double-click launcher (automatic).** The first start also installs a launcher for this checkout: `~/Applications/Portfolio.app` on macOS, `Portfolio.bat` in the Start Menu and on the Desktop on Windows, `~/.local/share/applications/portfolio.desktop` on Linux. Skip it with `PORTFOLIO_NO_APP_INSTALL=1`. To put the app on the macOS Desktop as well:
+## The screens
 
-```bash
-bash scripts/make-desktop-shortcut.sh ~/Desktop/Portfolio.app
-```
-
-macOS may ask once whether the app can read the folder it lives in (Desktop, Documents). Say yes, or the icon silently does nothing. The server shuts itself down 30 minutes after you close the last tab, so nothing runs at login or overnight.
-
-**5. Optional extras.**
-
-| What | How | What you get |
+| Screen | The question it answers | Needs Claude |
 |---|---|---|
-| Yahoo as a price source | `pip3 install curl_cffi` (`pip` on Windows) | a second source; without it the app runs on CNBC alone |
-| Earnings-call transcripts | a free [Alpha Vantage key](https://www.alphavantage.co/support/#api-key), pasted into the Company tab | transcripts, fetched only when you click |
-| Markdown status export | nothing if `~/Documents` exists, otherwise set `PORTFOLIO_SNAPSHOT_FILE` | a read-only file of your positions that refreshes itself |
-| Your broker's history | `python3 scripts/import-xtb.py statement.xlsx` | an XTB statement imported into the ledger ([how-to-use.md](how-to-use.md#import-from-xtb)) |
+| [Overview](#overview) | What is it worth, and what has moved away from its target? | no |
+| [Rebalance](#rebalance) | I have $1,000. What do I buy? | no |
+| [Holdings](#holdings) | Which companies carry the result? | no |
+| [Trades](#trades) | What did this company cost when I bought it? | no |
+| [Performance](#performance) | Would an index have done better? | no |
+| [Company](#company) | Why do I own this, and what would change my mind? | no |
+| [Events](#events) | Did anything this week touch my reasons? | from step 2 on |
+| [Chain](#chain) | Who sells to whom around my companies? | no |
+| [Watchlist](#watchlist) | What have I studied but not bought? | no |
+| [Calendar](#calendar) | Who reports next, and when? | no |
+| [Analyst](#analyst) | Anything else I want to ask | yes |
 
-**6. Check that it works.** The page should load and show your portfolio, with a price snapshot time in the top right. From a terminal, `curl -s -o /dev/null -w "%{http_code}\n" localhost:8777/api/state` prints `200`, and `python3 scripts/test_returns.py` prints `ok`.
+Press `/` to search for a company from any screen. The moon in the top bar turns on dark mode.
 
-### Moving or updating
+### Overview
 
-The launcher points at this exact folder and at the Python that built it, with both written into it. After you **move the repository, or the Python it used is gone** (a removed Homebrew install, say), double-clicking does nothing and the log says so (`~/Library/Logs/portfolio-app.log`). Rebuild it from the new location:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/overview-dark.png">
+  <img src="docs/diagrams/screens/overview-light.png" alt="Overview: tiles for value, profit, return and CAGR above the weight of each company against its target" width="100%">
+</picture>
 
-```bash
-bash scripts/make-desktop-shortcut.sh                   # ~/Applications
-bash scripts/make-desktop-shortcut.sh ~/Desktop/Portfolio.app
+Click a tile and it opens to full width, while the others shrink to a strip above it. The holdings are further down, as tiles or as a table.
+
+Realised and unrealised profit are shown apart, because one is settled and the other moves with every quote. CAGR can be read three ways: money-weighted, simple or time-weighted. When it comes from less than a year of data, the tile says so.
+
+**To record a trade**, press **Buy…** or **Sell…**. Before you confirm, the window shows what the trade does to your shares, average price and realised profit.
+
+### Rebalance
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/rebalance-dark.png">
+  <img src="docs/diagrams/screens/rebalance-light.png" alt="Rebalance: a slider for new money, a track per company with its target marker, and the orders that follow" width="100%">
+</picture>
+
+1. Set the new money with the slider, or type the amount.
+2. Drag a company's marker to change its target. The other targets make room.
+3. Read the orders on the right.
+
+**Contribute** never sells: it puts the new money into the companies furthest below target. **Full** allows sales.
+
+At the bottom, *How large may one company be?* works out a ceiling from the loss you say you can accept and from how your companies move together. It shows the reasons and the formulas with your numbers in them.
+
+### Holdings
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/holdings-dark.png">
+  <img src="docs/diagrams/screens/holdings-light.png" alt="Holdings: a map of five companies sized by value and coloured by profit, with the selected company's figures beside it" width="100%">
+</picture>
+
+One shape per company, in three views. **Map** sizes it by value, **Bars** ranks it, and **Prices** draws its price against your average with your buys and sales marked. Point at any day in Prices and every card shows that same day.
+
+### Trades
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/trades-dark.png">
+  <img src="docs/diagrams/screens/trades-light.png" alt="Trades: each company's price line with its buys and sales marked, and the average price as a dashed line" width="100%">
+</picture>
+
+This is the ledger, as a table or on the price line. Click a trade to compare its day with today: price, market value, P/S, P/E, revenue growth and gross margin. The figures come from the SEC filings that were public on that day, and each one links to its filing.
+
+Typed something wrong? Strike the row and everything after it is worked out again. **Undo last change** brings it back.
+
+### Performance
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/performance-dark.png">
+  <img src="docs/diagrams/screens/performance-light.png" alt="Performance: the portfolio's time-weighted return against SMH, the NASDAQ 100, the S&P 500 and a flat 5% a year" width="100%">
+</picture>
+
+Your return next to the S&P 500, the NASDAQ 100, SMH (a semiconductor ETF) and a flat 5% a year. The menu changes the question:
+
+- **Time-weighted (TWR)**: how good were the picks, whenever the money went in?
+- **Same payments (XIRR)**: what if each payment had gone into the index on the same day?
+- **On the money paid in**: what is the plain profit over what you put in?
+- **Ahead of the risk**: how far ahead of an index are you, once your portfolio's risk is counted?
+
+Below that are the beta of each company and alpha with its margin of error. **How it's counted** opens any figure step by step, with your numbers in the formulas, so you can check it by hand.
+
+### Company
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/company-dark.png">
+  <img src="docs/diagrams/screens/company-light.png" alt="Company: Broadcom's thesis on a scale, three pillars on one side and the conditions that would break it on the other" width="100%">
+</picture>
+
+Your position, the figures from SEC filings, and a profile you write: the thesis, what would break it, the risks and a scorecard. The thesis sits on a scale. Press a condition to see what happens to the thesis if it comes true.
+
+A profile is one JSON file, `data/companies/<TICKER>.json`. Copy [`demo/companies/AVGO.json`](demo/companies/AVGO.json) for the shape. With a free Alpha Vantage key you can also fetch earnings-call transcripts and search them.
+
+### Events
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/events-dark.png">
+  <img src="docs/diagrams/screens/events-light.png" alt="Events: the four steps, refresh, sort, weigh and analyze, above a card for each company with its verdict" width="100%">
+</picture>
+
+Hundreds of headlines a week, most of them noise. Events works through them in steps, and each step waits for you to press its button.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/news-dark.png">
+  <img src="docs/diagrams/news-light.png" alt="Real counts from the demo's five companies for the week to 28 December 2026: 919 headlines, 359 that carry a fact, 127 events, 67 that go on to be read, and a report with a verdict per company" width="100%">
+</picture>
+
+1. **Refresh news** gets headlines from Finnhub and filings from the SEC. No model is used, except for a company neither of them covers, which Claude looks up on the web.
+2. **Sort with Claude** keeps or skips each headline, with a line that says why.
+3. **Weigh with Claude** merges repeats into one event and grades how much it matters to the business and to your thesis.
+4. **Analyze with Claude** reads the articles against your thesis and gives a verdict for each company: thesis stronger, unchanged, weaker or unclear. An event without a source is dropped.
+5. **Report** writes up the week on one page.
+
+**Analyze everything and report**, at the top, does the last two in one go. Claude writes its answers here in Polish, because the prompts are in Polish. They live in [`app/news.py`](app/news.py) if you want another language.
+
+### Chain
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/chain-dark.png">
+  <img src="docs/diagrams/screens/chain-light.png" alt="Chain: what happens around Broadcom if it disappoints, with TSMC feeling it first" width="100%">
+</picture>
+
+Suppliers on the left, customers on the right. Pick an event, such as *disappoints* or *cannot deliver*, and the map shows who feels it within two steps. It gives a direction, never a size.
+
+Each relation is either confirmed, with a source and a quote, or marked as a guess. The map is read from `data/chain/relations.json`, which is **not in this repository**, so the screen is empty until you write one. The top of [`app/chain.py`](app/chain.py) describes the format.
+
+### Watchlist
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/watchlist-dark.png">
+  <img src="docs/diagrams/screens/watchlist-light.png" alt="Watchlist: researched companies grouped by when their thesis is due for review, with price, thesis status and results date" width="100%">
+</picture>
+
+Companies you have studied but don't own. Nothing is typed here. A company appears when you write an analysis of it, and moves to your holdings when you buy it. Group the list by the next thesis review, the next results, the thesis status or the age of the analysis. **Hide** sets a company aside.
+
+### Calendar
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/calendar-dark.png">
+  <img src="docs/diagrams/screens/calendar-light.png" alt="Calendar: the next report with a countdown, the current week, the busiest weeks and the reports of companies you hold" width="100%">
+</picture>
+
+The next earnings report of every company you follow, held or watched, by day, week or month. It also shows which weeks are busy, which dates are only estimates, and which have passed so the profile needs refreshing.
+
+**Watchlist and Calendar stay hidden until you have a research folder.** The demo doesn't have one, so its menu is two tabs shorter than in the film and the pictures here, which use a made-up folder. To turn the two screens on, make a folder with one subfolder per ticker:
+
+```text
+research/
+  AVGO/
+    index.html     your analysis; its <h1> is the company's name
+    profil.json    optional: the thesis status and the dates
 ```
 
-Your data is `data/portfolios.json` inside the folder, so move it with the folder, and keep a copy elsewhere ([Where your data lives](#where-your-data-lives)). `git pull` updates the code and leaves `data/` alone: it is git-ignored.
+The date on the calendar comes from `profil.json`:
 
-## Documentation
+```json
+{
+  "name": "Broadcom",
+  "status": { "value": "confirmed", "label": "Thesis confirmed", "next_review": "2027-03-08" },
+  "earnings": { "next": "2027-03-04", "confirmed": false, "period": "Q1 FY2027", "time": "after the close" }
+}
+```
 
-- [`app/README.md`](app/README.md): how the app is built and why
-- [`how-to-use.md`](how-to-use.md): day-to-day cheat sheet
-- [`CONTEXT.md`](CONTEXT.md): domain glossary
-- [`research/price-source.md`](research/price-source.md): why the price sources are ordered the way they are
+Then start the app with `PORTFOLIO_VAULT_DIR=/path/to/research`, or put that path in `data/vault-path.txt`, which also works from the launcher. The app reads the folder and never writes to it.
 
-## Disclaimer
+### Analyst
 
-A personal project, shared for information only. It is not financial or investment advice: the rebalance plan is arithmetic on the weights you chose, not a recommendation. Prices come from public third-party sources and can be wrong or delayed, so check the figures against your broker's statement. No warranty (see [LICENSE](LICENSE)); use at your own risk.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/screens/analyst-dark.png">
+  <img src="docs/diagrams/screens/analyst-light.png" alt="The Analyst panel open beside the overview, with a question typed about Micron" width="100%">
+</picture>
 
-## Licence
+A chat beside the app. It knows your portfolio, your profiles and the chain, and can search the web. It can read but not write: it has no tool for changing a file, running a command or placing a trade.
 
-GPL v3. See [LICENSE](LICENSE).
+This is the only part of the app that sends your amounts anywhere. See [What leaves your computer](#what-leaves-your-computer).
+
+## Claude without an API key
+
+Apps that use a model usually ask for an API key and bill you for every call. This one starts `claude -p`, the same command you would type in a terminal. It is signed in with your own Claude subscription, so there is no key to paste and no separate bill. Each call counts towards your plan's usage limit.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/claude-dark.png">
+  <img src="docs/diagrams/claude-light.png" alt="A button press goes to the local server, which starts claude -p as a child process signed in with your subscription. API keys are removed from its environment, the Analyst has read-only tools, and questions run one at a time." width="100%">
+</picture>
+
+To turn it on, install [Claude Code](https://claude.com/claude-code) and sign in:
+
+```bash
+claude auth login
+```
+
+- **An API key in your shell is not used.** The app removes it before it starts `claude`. The Analyst also stops if Claude reports that it is using a key anyway.
+- **Nothing runs by itself.** Every call follows a button you press, and finished answers are kept on disk.
+- **Small jobs go to a small model.** Sorting and weighing use Haiku. Analysis and the report use Sonnet. Each can be changed with a [setting](#settings).
+
+Without Claude Code, everything outside Events and the Analyst still works.
+
+## How the numbers are made
+
+The app stores your trades and your targets. It works out shares, average prices, profit and drift from them each time it opens, so a correction in the middle of the history needs no repair afterwards.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/pipeline-dark.png">
+  <img src="docs/diagrams/pipeline-light.png" alt="Trades are replayed into positions, prices turn positions into value and weight, targets turn weight into drift, and every screen reads the result. Trades and Company also read SEC filings." width="100%">
+</picture>
+
+Prices come from Yahoo, then CNBC, then the last known price, each labelled with its source and time. Commission is recorded but kept out of the average price, so the average matches your broker's statement. [`CONTEXT.md`](CONTEXT.md) defines every term.
+
+## What leaves your computer
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/machine-boundary-dark.png">
+  <img src="docs/diagrams/machine-boundary-light.png" alt="The browser talks only to a local server, which keeps plain files. Ticker symbols go to CNBC and Yahoo, SEC numbers to SEC EDGAR, tickers to Finnhub, article addresses to news sites, a ticker and quarter to Alpha Vantage, a currency code to NBP, headlines, articles and your thesis to Claude for news, and your question with your portfolio, amounts included, to Claude for the Analyst." width="100%">
+</picture>
+
+- **Prices, filings and news sources** get ticker symbols, company names or a company's SEC number. They never get an amount.
+- **Claude, in Events,** gets headlines, articles, your written thesis and whether you hold the company or only watch it. It gets no amounts.
+- **Claude, in the Analyst,** gets your question and your portfolio, including shares, prices, values and recent trades. If you don't want that, don't use the Analyst. The rest of the app doesn't need it.
+
+The server answers only your own computer and refuses changes requested by any other web page.
+
+## Setup
+
+### 1. Start it
+
+You need Python 3.9 or newer (`python3 --version`; on Windows, `python --version`).
+
+```bash
+python3 app/server.py          # your own portfolio, port 8777
+python3 app/server.py --demo   # the made-up one, port 8778
+```
+
+Your own portfolio starts empty. The demo works on a temporary copy, so nothing you do in it is kept, and both can run at once. The demo comes with trades and a Broadcom profile. The news, verdicts and supply chain in the film come from my own setup and aren't included.
+
+### 2. Put your portfolio in
+
+- **By hand:** **Add company…** for a ticker and its target weight, then **Buy…**. For older trades and splits, use **Trades → Record transaction…**.
+- **From XTB:** **Trades → Import XTB statement…**, or from a terminal. The command only shows what it would import until you add `--into`:
+
+```bash
+python3 scripts/import-xtb.py statement.xlsx
+python3 scripts/import-xtb.py statement.xlsx --into "Main Portfolio"
+```
+
+### 3. Add what you need
+
+| To get | Do this |
+|---|---|
+| Events and the Analyst | install [Claude Code](https://claude.com/claude-code), then `claude auth login` |
+| Headlines, not only SEC filings | set `FINNHUB_API_KEY` to a free key from [Finnhub](https://finnhub.io/) and restart the app |
+| Earnings-call transcripts | paste a free [Alpha Vantage key](https://www.alphavantage.co/support/#api-key) on a company's page |
+| Yahoo as a second price source | `pip3 install curl_cffi` |
+| A Markdown file of your positions, for your notes | set `PORTFOLIO_SNAPSHOT_FILE`; it is automatic if you have `~/Documents` |
+
+### 4. Open it like any other app
+
+The first start installs a launcher: `~/Applications/Portfolio.app` on macOS, `Portfolio.bat` in the Start Menu and on the Desktop on Windows, `portfolio.desktop` on Linux. If macOS asks whether the app may read its folder, say yes, or the icon does nothing. The server stops 30 minutes after you close the last tab.
+
+The launcher remembers where this folder is. If you move the folder or replace Python, build it again:
+
+```bash
+bash scripts/make-desktop-shortcut.sh
+```
+
+### Settings
+
+All of them are optional environment variables.
+
+| Variable | What it does |
+|---|---|
+| `PORTFOLIO_DATA_DIR` | keeps your data somewhere else |
+| `PORTFOLIO_VAULT_DIR` | the research folder for Watchlist and Calendar |
+| `PORTFOLIO_CHAT_MODEL` | the Analyst's model |
+| `PORTFOLIO_NEWS_MODEL`, `PORTFOLIO_NEWS_WEIGH_MODEL` | the models that sort and weigh |
+| `PORTFOLIO_NEWS_ANALYZE_MODEL`, `PORTFOLIO_NEWS_REPORT_MODEL` | the models that analyze and write the report |
+| `PORTFOLIO_NEWS_FIND_MODEL` | the model that looks for news on the web |
+| `PORTFOLIO_NO_APP_INSTALL=1` | skips the launcher |
+
+## Your data
+
+Everything is in `data/`, next to the code, in files you can open and read. `data/portfolios.json` holds the trades and targets. Git ignores the folder, so `git pull` updates the app and leaves your data alone.
+
+There is no other copy. If you delete the folder, the data goes with it, so back it up.
+
+## Limits
+
+- It never places a trade and never says what to buy. The rebalance plan is arithmetic on weights you chose.
+- US-listed shares in dollars, plus Polish savings bonds. SEC figures exist only for companies that file with the SEC.
+- Daily closes go back about two years, so longer comparisons aren't possible at first. The app keeps each day it downloads.
+- Claude can be wrong. Its verdicts link to the articles, so check them there.
+
+## More documentation
+
+- [`how-to-use.md`](how-to-use.md): the day-to-day cheat sheet, and what to do when something breaks
+- [`app/README.md`](app/README.md): how the app is built, and why
+- [`CONTEXT.md`](CONTEXT.md): what each term means
+
+## Disclaimer and licence
+
+This is a personal project, shared for information. It is not investment advice. Prices come from public sources and can be late or wrong, so check them against your broker. No warranty.
+
+GPL v3, see [LICENSE](LICENSE).
