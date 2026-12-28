@@ -142,7 +142,7 @@ state = server.state_payload()
 text = chat.build_context(state, None)
 assert "Demo Portfolio" in text and "AVGO" in text and "DEMO" in text and "nie jest skonfigurowany" in text
 assert "not-a-real" not in chat.system_prompt(state, Path("/notes"))
-assert "Folder z analizami: /notes" in chat.system_prompt(state, Path("/notes"))
+assert f"Folder z analizami: {Path('/notes')}" in chat.system_prompt(state, Path("/notes"))
 priced = dict(state, holdings=[dict(h, price=100.0, value=100.0 * h["shares"]) for h in state["holdings"]])
 assert "%" in chat.build_context(priced, None)
 

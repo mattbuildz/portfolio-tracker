@@ -38,7 +38,7 @@ jobs:
         if: runner.os == 'Windows' && !cancelled()
         shell: pwsh
         run: |
-          $app = Start-Process python -ArgumentList 'app\server.py','--demo' -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          $app = Start-Process python -ArgumentList '-u','app\server.py','--demo' -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
           Start-Sleep 10
           try {
             $page = Invoke-WebRequest http://127.0.0.1:8778/
@@ -47,12 +47,17 @@ jobs:
             if ($state.holdings.Count -ne 5) { throw "the demo portfolio did not load" }
           } finally { Get-Content out.txt, err.txt; Stop-Process $app.Id -ErrorAction SilentlyContinue }
 
-      - name: Start from the Start Menu icon (Windows)
+      - name: Start your own portfolio, then again from the Start Menu icon (Windows)
         if: runner.os == 'Windows' && !cancelled()
         shell: pwsh
         run: |
           $icon = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Portfolio.bat"
+          $app = Start-Process python -ArgumentList '-u','app\server.py' -PassThru      # makes the icon; the demo doesn't
+          Start-Sleep 8
+          "page: $((Invoke-WebRequest http://127.0.0.1:8777/).StatusCode)"
+          Stop-Process $app.Id
           Get-Content $icon
+          Start-Sleep 2
           $app = Start-Process cmd -ArgumentList '/c', "`"$icon`"" -PassThru
           Start-Sleep 10
           try {
