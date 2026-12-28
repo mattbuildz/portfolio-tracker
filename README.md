@@ -8,25 +8,19 @@ The same film, sharp and at 60 frames a second: [docs/demo.mp4](docs/demo.mp4). 
 
 It goes through the menu from top to bottom: 0:00 Overview · 0:13 Rebalance · 0:33 Holdings · 0:50 Trades · 1:02 Performance · 1:23 Watchlist · 1:31 Events · 1:51 Chain · 2:10 Calendar · 2:29 a company page · 3:01 a buy · 3:12 Analyst and dark mode.
 
-**macOS and Linux**
+## Quick start
+
+With Python 3.9 or newer and Git already there:
 
 ```bash
 git clone https://github.com/mattbuildz/portfolio-tracker.git investment-portfolio
 cd investment-portfolio
-python3 app/server.py --demo
+python3 app/server.py --demo      # Windows: py app\server.py --demo
 ```
 
-**Windows** (PowerShell)
+That opens the demo portfolio at [127.0.0.1:8778](http://127.0.0.1:8778/). Leave out `--demo` to start your own. There are no libraries to install and no account to create.
 
-```powershell
-git clone https://github.com/mattbuildz/portfolio-tracker.git investment-portfolio
-cd investment-portfolio
-py app\server.py --demo
-```
-
-That opens the demo portfolio at [127.0.0.1:8778](http://127.0.0.1:8778/). Leave out `--demo` to start your own.
-
-There is no `pip install` step: the app uses only what comes with Python 3.9 or newer. No account is needed either.
+**No Python, no Git, or never used a terminal?** [Setup](#setup) goes through it step by step on Windows, macOS and Linux.
 
 **On this page:** [The screens](#the-screens), including the [Calendar](#calendar) · [Claude without an API key](#claude-without-an-api-key) · [How the numbers are made](#how-the-numbers-are-made) · [What leaves your computer](#what-leaves-your-computer) · [Setup](#setup) · [Your data](#your-data) · [Limits](#limits)
 
@@ -259,32 +253,150 @@ The server answers only your own computer and refuses changes requested by any o
 
 ## Setup
 
-### 1. Start it
+This starts from a computer with nothing installed. It takes about five minutes.
 
-You need Python 3.9 or newer. `python3 --version` tells you which one you have; on Windows it is `py --version`.
+| You need | For what |
+|---|---|
+| Python 3.9 or newer | required, it runs the app |
+| Git | optional, it downloads the app and its updates. You can take a ZIP instead |
+| Claude Code | optional, only for Events and the Analyst |
+| Python libraries | **none.** There is no `pip install` step. Two optional ones are under [extras](#4-add-extras-if-you-want-them) |
 
-```bash
-python3 app/server.py          # your own portfolio, port 8777
-python3 app/server.py --demo   # the made-up one, port 8778
-```
+### 1. Install Python and Git
 
-On Windows, get Python and Git first if you don't have them, then open a new PowerShell window:
+**Windows.** Open PowerShell from the Start Menu and paste these one at a time:
 
 ```powershell
 winget install Python.Python.3.13
-winget install Git.Git
 ```
 
 ```powershell
-py app\server.py          # your own portfolio
-py app\server.py --demo   # the made-up one
+winget install Git.Git
 ```
 
-If `py` isn't found, use `python`. I develop the app on a Mac. After every push, GitHub runs the tests and starts the app on Windows and Linux too: [see the results](https://github.com/mattbuildz/portfolio-tracker/actions).
+Close PowerShell and open it again, or it won't see them. Then check that this prints 3.9 or more:
 
-Your own portfolio starts empty. The demo works on a temporary copy, so nothing you do in it is kept, and both can run at once. The demo comes with trades and a Broadcom profile. The news, verdicts and supply chain in the film come from my own setup and aren't included.
+```powershell
+py --version
+```
 
-### 2. Put your portfolio in
+**macOS.** Open Terminal and check what you have:
+
+```bash
+python3 --version
+```
+
+If macOS offers to install the *command line developer tools*, accept. They contain both Python and Git. When it's done, run the command again: 3.9 or more is fine.
+
+**Linux** (Ubuntu, Debian; on Fedora use `dnf`):
+
+```bash
+sudo apt install python3 git
+```
+
+### 2. Download the app
+
+The same on every system. It makes a folder called `investment-portfolio` in the place where your terminal is now:
+
+```bash
+git clone https://github.com/mattbuildz/portfolio-tracker.git investment-portfolio
+```
+
+```bash
+cd investment-portfolio
+```
+
+**Without Git:** [download the ZIP](https://github.com/mattbuildz/portfolio-tracker/archive/refs/heads/main.zip) and unpack it. Then type `cd`, a space, drag the unpacked folder onto the terminal window and press Enter.
+
+### 3. Start it
+
+Try the demo first. Its portfolio is made up, and nothing you do in it is kept:
+
+| | Demo | Your own portfolio |
+|---|---|---|
+| **Windows** | `py app\server.py --demo` | `py app\server.py` |
+| **macOS, Linux** | `python3 app/server.py --demo` | `python3 app/server.py` |
+| **Address** | [127.0.0.1:8778](http://127.0.0.1:8778/) | [127.0.0.1:8777](http://127.0.0.1:8777/) |
+
+The browser opens by itself. The terminal shows something like this, and has to stay open while you use the app:
+
+```
+Investment Portfolio — DEMO, made-up data — http://127.0.0.1:8778/
+  stops by itself 30 min after the last page closes
+  startup fetch: ok — yahoo skipped: curl_cffi not installed; cnbc: 5/5
+```
+
+"yahoo skipped" is not an error: the prices came from CNBC.
+
+- **To stop it,** press `Ctrl+C` in the terminal, or close the page and leave it.
+- **Next time,** use the icon. The first start of your own portfolio adds one: `Portfolio.bat` in the Start Menu and on the Desktop on Windows, `Portfolio.app` in the Applications folder of your home folder on macOS, `Portfolio` in the app menu on Linux. The demo doesn't add it. If macOS asks whether the app may read its folder, say yes, or the icon does nothing.
+- **To update,** run `git pull` in the folder and start the app again. With a ZIP, download it again and copy your `data` folder into the new one.
+
+The demo comes with trades and a Broadcom profile. The news, verdicts and supply chain in the film come from my own setup and aren't included.
+
+### 4. Add extras if you want them
+
+Every one of these is optional. Restart the app after adding one.
+
+**Events and the Analyst: Claude Code.** You need a Claude subscription. Install it:
+
+```powershell
+irm https://claude.ai/install.ps1 | iex          # Windows
+```
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash   # macOS, Linux
+```
+
+Then open a new terminal and sign in:
+
+```bash
+claude auth login
+```
+
+**Headlines, not only SEC filings: a Finnhub key.** Get a free one at [finnhub.io](https://finnhub.io/register) and save it on your computer, with your key in place of `your-key`:
+
+```powershell
+setx FINNHUB_API_KEY "your-key"                                 # Windows, then open a new PowerShell
+```
+
+```bash
+echo 'export FINNHUB_API_KEY="your-key"' >> ~/.zshrc            # macOS, then open a new Terminal
+```
+
+```bash
+echo 'export FINNHUB_API_KEY="your-key"' >> ~/.profile          # Linux, then sign out and in again
+```
+
+**Yahoo as a second price source: the `curl_cffi` library.** Run this in the app's folder:
+
+```powershell
+py -m pip install -r app\requirements.txt        # Windows
+```
+
+```bash
+python3 -m pip install -r app/requirements.txt   # macOS, Linux
+```
+
+**Cleaner article text for Events: the `trafilatura` library.** It gets a folder of its own, which the app finds by itself. Run both lines in the app's folder:
+
+```powershell
+py -m venv data\venv-news                                         # Windows
+data\venv-news\Scripts\python -m pip install trafilatura
+```
+
+```bash
+python3 -m venv data/venv-news                                    # macOS, Linux
+data/venv-news/bin/python -m pip install trafilatura
+```
+
+**Earnings-call transcripts.** Paste a free [Alpha Vantage key](https://www.alphavantage.co/support/#api-key) on a company's page in the app.
+
+**A Markdown file of your positions, for your notes.** The app writes one by itself if you have a `Documents` folder. Set `PORTFOLIO_SNAPSHOT_FILE` to put it somewhere else.
+
+### 5. Put your portfolio in
+
+Your own portfolio starts empty.
 
 - **By hand:** **Add company…** for a ticker and its target weight, then **Buy…**. For older trades and splits, use **Trades → Record transaction…**.
 - **From XTB:** **Trades → Import XTB statement…**, or from a terminal. The command only shows what it would import until you add `--into`:
@@ -294,25 +406,20 @@ python3 scripts/import-xtb.py statement.xlsx
 python3 scripts/import-xtb.py statement.xlsx --into "Main Portfolio"
 ```
 
-### 3. Add what you need
+### If something doesn't work
 
-| To get | Do this |
+| You see | Do this |
 |---|---|
-| Events and the Analyst | install [Claude Code](https://claude.com/claude-code), then `claude auth login`. If the app says it isn't installed, set `CLAUDE_BIN` to the full path of the program |
-| Headlines, not only SEC filings | set `FINNHUB_API_KEY` to a free key from [Finnhub](https://finnhub.io/) and restart the app |
-| Earnings-call transcripts | paste a free [Alpha Vantage key](https://www.alphavantage.co/support/#api-key) on a company's page |
-| Yahoo as a second price source | `python3 -m pip install -r app/requirements.txt` (Windows: `py -m pip install -r app\requirements.txt`) |
-| A Markdown file of your positions, for your notes | set `PORTFOLIO_SNAPSHOT_FILE`; it is automatic if you have `~/Documents` |
+| `py` or `python3` is not found | Open a new terminal. If that doesn't help on Windows, try `python` instead of `py` |
+| `winget` is not found | Install Python from [python.org](https://www.python.org/downloads/) and tick **Add python.exe to PATH**. Take the app as a ZIP |
+| Windows opens the Microsoft Store when you type `python` | Python isn't installed yet: go back to step 1 |
+| `can't open file … server.py` | The terminal is in another folder. Go to the app's folder with `cd`, then try again |
+| No prices, and `cnbc failed (URLError)` in the terminal on a Mac | With Python from python.org, open its folder in Applications and double-click **Install Certificates.command** |
+| `externally-managed-environment` from `pip` | Your system protects its Python. Skip `curl_cffi`, because CNBC prices are enough |
+| "Claude Code is not installed", but it is | Set `CLAUDE_BIN` to the full path of the program. `where.exe claude` (Windows) or `which claude` shows it |
+| The icon stopped working after you moved the folder or replaced Python | Start your own portfolio once from the terminal. On a Mac, if that isn't enough, run `bash scripts/make-desktop-shortcut.sh` |
 
-### 4. Open it like any other app
-
-The first start installs a launcher: `~/Applications/Portfolio.app` on macOS, `Portfolio.bat` in the Start Menu and on the Desktop on Windows, `portfolio.desktop` on Linux. If macOS asks whether the app may read its folder, say yes, or the icon does nothing. The server stops 30 minutes after you close the last tab.
-
-The launcher remembers where this folder is. If you move the folder or replace Python, build it again:
-
-```bash
-bash scripts/make-desktop-shortcut.sh
-```
+I develop the app on a Mac. After every push, GitHub runs the tests and starts the app on Windows and Linux too: [see the results](https://github.com/mattbuildz/portfolio-tracker/actions).
 
 ### Settings
 
