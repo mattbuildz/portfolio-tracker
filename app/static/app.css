@@ -134,6 +134,25 @@
   .ways .beta-bar { display: none; }
   .ways th, .ways td { padding: 9px 6px; font-size: 12.5px; }
 }
+/* "How it's counted": the button at the end of a card's head and its window */
+.how-btn { margin-left: auto; }
+.how-win { width: min(860px, 100%); }
+.how-pick { font-size: 13px; color: var(--muted); }
+.how-steps { margin: 8px 0 0; padding: 0; list-style: none; counter-reset: how; }
+.how-steps li { counter-increment: how; padding: 16px 0; border-top: 1px solid var(--line-soft); }
+.how-steps li:first-child { border-top: 0; }
+.how-steps h3 { margin: 0; font: 700 14px/1.4 var(--sans); color: var(--ink); }
+.how-steps h3::before { content: counter(how) ". "; }
+.how-steps p { margin: 4px 0 10px; font-size: 13.5px; line-height: 1.55; }
+.how-steps p.hint { margin: 8px 0 0; font-size: 12.5px; }
+.how-f { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) minmax(120px, 2fr); gap: 4px 16px; align-items: baseline; margin-top: 6px; padding: 9px 12px; border-radius: 8px; background: var(--sunken); font-size: 13px; }
+.how-f .num { overflow-wrap: anywhere; }
+.how-f b { color: var(--ink); text-align: right; }
+.how-table { max-height: 260px; overflow: auto; margin-top: 10px; }
+.how-table .ways th, .how-table .ways td { padding: 7px 10px; font-size: 12.5px; }
+.how-table .ways:not(.betas) tbody td:nth-child(2) { font-weight: 400; color: var(--body); }
+.how-table thead th { position: sticky; top: 0; background: var(--card); }
+@media (max-width: 640px) { .how-f { grid-template-columns: 1fr; } .how-f b { text-align: left; } }
 /* follows the pointer; the script sets left, top and the side it opens on */
 .perf-wrap .donut-tip { min-width: 170px; }
 

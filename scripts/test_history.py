@@ -94,8 +94,9 @@ for i, (a, b) in enumerate(zip(days, days[1:])):
     index[b] = index[a] * (1 + move)
     twice[b] = twice[a] * (1 + (2 if b > days[-740] else -5) * move)      # another company, long ago
 got = history.betas({"TWO": twice, "NEW": {d: twice[d] for d in days[-20:]}}, {"IDX": index}, ["NEW", "TWO"])
-assert got["IDX"]["TWO"] == {"beta": 2.0, "days": history.BETA_DAYS}, got
-assert got["IDX"]["NEW"] == {"beta": None, "days": 19}, got
+two = got["IDX"]["TWO"]
+assert (two["beta"], two["days"]) == (2.0, history.BETA_DAYS) and abs(two["cov"] / two["var"] - 2) < 1e-9, got
+assert got["IDX"]["NEW"] == {"beta": None, "days": 19, "cov": None, "var": None}, got
 
 # An empty ledger draws nothing.
 assert history.series([], {}, {})["dates"] == []

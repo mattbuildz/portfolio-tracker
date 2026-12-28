@@ -112,6 +112,10 @@ const NEWS_CERTAINTY = { confirmed: ["Confirmed", "pos"], reported: ["Reported",
 function newsCertainty(v) { const x = NEWS_CERTAINTY[v] || NEWS_CERTAINTY.reported; return { label: x[0], tone: x[1] }; }
 const NEWS_PILLARS = { stronger: ["Stronger", "pos"], weaker: ["Weaker", "neg"], unchanged: ["Unchanged", "flat"], no_data: ["Not in the news", "none"] };
 function newsPillar(v) { const x = NEWS_PILLARS[v] || NEWS_PILLARS.no_data; return { label: x[0], tone: x[1] }; }
+/* A report can be written before every company has a long analysis: say which chapters are short, and what to press. */
+function newsShortNote(short) {
+  return short && short.length ? " Short chapters, from older analyses: " + short.join(", ") + ". Press Analyze, then Report, for the full ones." : "";
+}
 /* The companies a report has a chapter on, for its row of shortcuts: "### NVDA — teza słabsza" (news.py: company_chapters). */
 function newsReportCompanies(text) { return [...String(text || "").matchAll(/^### (\S+) — /gm)].map((m) => m[1]); }
 function newsBasisLabel(b) { return b === "full_text" ? "Full text" : b === "mixed" ? "Part full text" : "Headlines only"; }
@@ -252,7 +256,7 @@ function newsReportGist(text, most) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { newsRunAll, newsGates, newsRunRounds, newsCategory, newsWhen, newsAgo, newsSafeUrl, newsSourceStates, newsCountsLine, newsParagraphs, newsEmptyText, nwEsc,
+  module.exports = { newsShortNote, newsRunAll, newsGates, newsRunRounds, newsCategory, newsWhen, newsAgo, newsSafeUrl, newsSourceStates, newsCountsLine, newsParagraphs, newsEmptyText, nwEsc,
     newsLevelBadges, newsVerdict, newsEffect, newsBasisLabel, newsPassLine, newsAnalyzeEstimate, newsReminder, newsLinkRefs,
     newsPlural, newsTileRank, newsSpans, newsPick, newsCompanyState, newsReportGist, newsCertainty, newsPillar, newsReportCompanies };
 }
@@ -491,7 +495,7 @@ if (typeof document !== "undefined" && document.getElementById("panel-events")) 
     if (!d) return reportBar(99) + note + noReport();
     const md = typeof window.analystMarkdown === "function" ? window.analystMarkdown(newsLinkRefs(d.text, d.refs)) : newsParagraphs(d.text).map((x) => "<p>" + nwEsc(x) + "</p>").join("");
     const refs = Object.entries(d.refs || {}).sort((a, b) => a[0] - b[0]), cos = newsReportCompanies(d.text);
-    return reportBar(99) + note + '<div class="nw-rep-meta">' + nwEsc([d.scope_label, d.date, newsPlural(d.count, "company", "companies"), d.headline_only ? d.headline_only + " from headlines only" : "", "written by " + (d.model || "Claude")].filter(Boolean).join(" · ")) + "</div>" +
+    return reportBar(99) + note + '<div class="nw-rep-meta">' + nwEsc([d.scope_label, d.date, newsPlural(d.count, "company", "companies"), d.headline_only ? d.headline_only + " from headlines only" : "", (d.short || []).length ? d.short.length + " with a short chapter" : "", "written by " + (d.model || "Claude")].filter(Boolean).join(" · ")) + "</div>" +
       (cos.length ? '<div class="nw-pills nw-jumps" role="group" aria-label="Go to a company">' + cos.map((t) => '<button type="button" class="nw-pill" data-jump="' + nwEsc(t) + '">' + nwEsc(t) + "</button>").join("") + "</div>" : "") +
       '<div class="nw-md">' + md + "</div>" + (refs.length ? '<details class="nw-refs"' + (NEWS.reports.refs ? " open" : "") + '><summary data-key="refs">Sources (' + refs.length + ")</summary><ol>" + refs.map(([k, r]) => '<li value="' + nwEsc(k) + '">' + nwEsc(r.ticker) + " · " + linkTo(r.url, r.headline) +
         ' <span class="nw-meta">' + nwEsc(r.source || "") + "</span>" + (r.basis === "headline_only" ? ' <span class="nw-tag warn">headline only</span>' : "") + "</li>").join("") + "</ol></details>" : "");
@@ -873,7 +877,7 @@ if (typeof document !== "undefined" && document.getElementById("panel-events")) 
     try {
       const doc = await api("/api/news/report", { scope: R.scope });
       R.doc = doc; R.key = doc.key;
-      note = say("ok", "Report written: " + doc.scope_label + ", " + newsPlural(doc.count, "company", "companies") + ".");
+      note = say("ok", "Report written: " + doc.scope_label + ", " + newsPlural(doc.count, "company", "companies") + "." + newsShortNote(doc.short));
     } catch (err) {
       note = say("bad", err.message || "The report could not be written.");
     }

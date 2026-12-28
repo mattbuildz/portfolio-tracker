@@ -966,7 +966,7 @@ WEIGH_TIMEOUT = 150
 MERGE_TIMEOUT = 120
 MAX_KNOWN_EVENTS = 60            # earlier events of the company shown to the model with a batch
 LEVELS = ("high", "medium", "low")
-ANALYZE_ARTICLE_LIMIT = 70       # articles read in one weekly run: a cost fuse; "filled" means the bar is too low
+ANALYZE_ARTICLE_LIMIT = 200      # articles read in one weekly run: a cost fuse; "filled" means the bar is too low
 ANALYZE_PER_EVENT = 2            # representatives downloaded per event
 ANALYZE_COMPANIES = 3            # companies per request
 ANALYZE_TEXT_CHARS = 12000       # of an article's text the model reads
@@ -1948,7 +1948,7 @@ def analyze_queue(selection: dict, analyses: dict) -> list[str]:
     for ticker, chosen in selection["by_ticker"].items():
         old = analyses.get(ticker) or {}
         # judged before texts were searched for, and not all of it from full text: once more
-        stale = old.get("depth") != ANALYSIS_DEPTH or (old.get("basis") in ("headline_only", "mixed") and "searched" not in old)
+        stale = outdated(old) or (old.get("basis") in ("headline_only", "mixed") and "searched" not in old)
         covered = set() if stale else set(old.get("event_sigs", []))
         if any(event_sig(e) not in covered for e, _ in chosen):
             todo.append(ticker)
@@ -2260,6 +2260,11 @@ def build_report_input(rows: list[dict], held: set[str] | None = None) -> tuple[
     return "\n".join(lines).strip(), refs
 
 
+def outdated(analysis: dict) -> bool:
+    """Written before verdicts got their long parts, so its chapter in a report is short."""
+    return analysis.get("depth") != ANALYSIS_DEPTH
+
+
 def company_chapters(rows: list[dict], held: set[str] | None = None) -> str:
     """The report's chapter on every company, put together from its finished analysis: no
     model call, so nothing is shortened or retold on the way."""
@@ -2274,6 +2279,8 @@ def company_chapters(rows: list[dict], held: set[str] | None = None) -> str:
         out += ["", f"### {a['ticker']} — {VERDICT_PL.get(a['verdict'], VERDICT_PL['unclear'])}", "",
                 f"*{ROLE[bool(held and a['ticker'] in held)].capitalize()} · wpływ na biznes: {EFFECT_PL.get(a['effect'], 'niejasny')} · podstawa: {BASIS_PL[a['basis']]}*",
                 "", a["summary"]]
+        if outdated(a):
+            out += ["", "*To starsza, krótka analiza. Uruchom Analyze jeszcze raz, żeby dostać pełny rozdział.*"]
         if bt["close"]:
             out += ["", "**Blisko złamania tezy:** " + (bt["condition"] or "warunek nie został podany")]
         rows_ = []
@@ -2343,6 +2350,7 @@ def write_report(scope: str = "week", tickers: list[str] | None = None, runner=N
         report = {"key": key, "scope": scope, "scope_label": REPORT_SCOPES[scope][0], "date": now.strftime("%Y-%m-%d"),
                   "generated_at": now.isoformat(timespec="seconds"), "count": len(rows),
                   "headline_only": sum(1 for a in rows if a["basis"] == "headline_only"),
+                  "short": [a["ticker"] for a in rows if outdated(a)],
                   "model": stage_model("report"), "text": text, "refs": refs}
         with _LOCK:
             reports = load_reports()

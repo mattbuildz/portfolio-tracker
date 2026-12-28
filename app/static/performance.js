@@ -106,7 +106,8 @@ function fitLine(pairs) {
   if (!(sxx > 0)) return null;
   const beta = sxy / sxx, alpha = my - beta * mx;
   const left = pairs.reduce((s, [x, y]) => s + (y - alpha - beta * x) ** 2, 0) / (n - 2);
-  return { n, beta, alpha, error: Math.sqrt(left * (1 / n + mx * mx / sxx)) };
+  return { n, beta, alpha, error: Math.sqrt(left * (1 / n + mx * mx / sxx)),
+           mx, my, cov: sxy / (n - 1), var: sxx / (n - 1), spread: Math.sqrt(left) };     // the parts, for performance-how.js
 }
 
 /* The portfolio against one index, by risk. Beta: how far the portfolio moved, on
@@ -140,7 +141,7 @@ function riskAgainst(d, name) {
     if (x !== null) level *= 1 + f + fit.beta * (x - f);
     return (level - 1) * 100;
   });
-  return { n: fit.n, beta: fit.beta, alpha: fit.alpha * 252 * 100, error: fit.error * 252 * 100, mix };
+  return { ...fit, alpha: fit.alpha * 252 * 100, error: fit.error * 252 * 100, mix };
 }
 
 /* The beta of what is held today: each company's own beta (two years of closes,
@@ -149,7 +150,7 @@ function riskAgainst(d, name) {
 function betaToday(d, name) {
   const own = (d.betas || {})[name] || {}, last = d.dates.length - 1;
   const rows = Object.entries(d.holdings || {}).map(([ticker, h]) =>
-    ({ ticker, worth: h.close[last] * h.shares[last], beta: own[ticker] ? own[ticker].beta : null, days: own[ticker] ? own[ticker].days : 0 }));
+    ({ ticker, worth: h.close[last] * h.shares[last], beta: null, days: 0, ...own[ticker] }));
   const known = rows.filter(r => r.beta !== null), total = known.reduce((s, r) => s + r.worth, 0);
   if (!(total > 0)) return null;
   for (const r of known) { r.weight = r.worth / total; r.adds = r.weight * r.beta; }
@@ -427,4 +428,4 @@ function renderPerformance() {
   $("perf-note").textContent = note.join(" ");
 }
 
-if (typeof module !== "undefined") module.exports = { moneyGrowth, samePayments, fitLine, riskAgainst, betaToday, threeWays, paidLines, aheadOfRisk };
+if (typeof module !== "undefined") module.exports = { PERF_RATE, RISK_FREE, RISK_DAYS, moneyGrowth, samePayments, fitLine, riskAgainst, betaToday, threeWays, paidLines, aheadOfRisk };

@@ -95,4 +95,37 @@ aheadOfRisk(made(100, 0), "IDX").forEach(v => near(v, 0));
 const up = aheadOfRisk(made(100, 0.0002), "IDX");
 assert(up[99] > 1.9 && up[99] < 2.1, up[99]);
 assert.strictEqual(aheadOfRisk(made(40, 0), "IDX"), null);
+
+// "How it's counted": every formula, worked out again from the numbers it shows, gives the result beside it.
+const { perfSteps } = require(path.join(__dirname, "..", "app", "static", "performance-how.js"));
+const work = (s) => Function(`return ${s.replace(/<sup>(.*?)<\/sup>/g, "**($1)").replace(/[$,]/g, "").replace(/−/g, "-").replace(/×/g, "*").replace(/÷/g, "/")
+  .replace(/²/g, "**2").replace(/√/g, "Math.sqrt").replace(/([\d.]+)%/g, "($1/100)")}`)();
+const said = (s) => { const v = parseFloat(s.replace(/[$,]/g, "").replace("−", "-")); return s.includes("%") ? v / 100 : v; };
+const full = made(100, 0.0002);
+full.portfolio = full.portfolio.map(v => Math.round(v * 1000) / 1000);
+full.invested = full.dates.map((_, i) => (i < 40 ? 1000 : i < 70 ? 3000 : 2500));
+let money = 0;
+full.value = full.portfolio.map((v, i) => (money = i ? money * (1 + v / 100) / (1 + full.portfolio[i - 1] / 100) + full.invested[i] - full.invested[i - 1] : 1000));
+full.benchmarks = { SMH: full.benchmarks.IDX, "S&P 500": full.benchmarks.IDX.map(v => v / 2) };
+full.holdings = { AAA: { close: full.value.map(v => v / 4), shares: full.dates.map(() => 3) }, BBB: { close: full.value.map(v => v / 2), shares: full.dates.map(() => 0.5) } };
+full.betas = { SMH: { AAA: { beta: 1.5, days: 500, cov: 0.0015, var: 0.001 }, BBB: { beta: -0.2, days: 500, cov: -0.0002, var: 0.001 } } };
+let checked = 0;
+for (const method of ["twr", "xirr", "paid", "ahead", "risk"]) {
+  const steps = perfSteps(full, method, "SMH");
+  assert(steps.length > 3, method);
+  assert(!/undefined|NaN|null/.test(JSON.stringify(steps.map(s => [s.title, s.means, s.lines, s.symbols, s.table ? s.table.rows : []]))), method);
+  for (const l of steps.flatMap(s => s.lines)) {
+    if (/[a-z]{2}|\d{4}-\d\d/i.test(l.put.replace(/<\/?sup>/g, ""))) continue;     // words or a date, not a sum
+    const want = said(l.res);
+    assert(Math.abs(work(l.put) - want) <= Math.max(Math.abs(want) * 2e-3, l.res.includes("$") ? 0.03 : 6e-5), `${method}: ${l.rule}: ${l.put} = ${work(l.put)}, not ${l.res}`);
+    checked++;
+  }
+}
+assert(checked > 20, checked);
+// The results are those of the chart and the card.
+const end = (m) => perfSteps(full, m, "SMH").flatMap(s => s.lines).map(l => l.res);
+assert(end("ahead").includes(aheadOfRisk(full, "SMH")[99].toFixed(2) + "%"));
+assert(end("paid").includes(threeWays(full, samePayments(full)).portfolio.paid.toFixed(2) + "%"));
+// Too little history is said, not worked around.
+assert(perfSteps({ ...made(40, 0), invested: Array(40).fill(1) }, "ahead", "IDX").at(-1).title.startsWith("Not enough"));
 console.log("ok");

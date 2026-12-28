@@ -94,6 +94,11 @@ assert.strictEqual(n.newsPassLine({ high: 1, medium: 0, articles: 1, limit: 40, 
 assert.ok(n.newsPassLine({ high: 30, medium: 30, articles: 40, limit: 40, filled: true }).endsWith("limit filled: the bar may be too low"));
 assert.strictEqual(n.newsPassLine(null), "");
 
+// A report written over older, shorter analyses names those companies.
+assert.strictEqual(n.newsShortNote([]), "");
+assert.strictEqual(n.newsShortNote(undefined), "");
+assert.ok(n.newsShortNote(["MU", "AMD"]).includes("MU, AMD. Press Analyze, then Report"));
+
 // What Analyze will cost, said before it starts.
 const est = n.newsAnalyzeEstimate({ companies: 8, articles: 31 });
 assert.strictEqual(est.calls, 8);

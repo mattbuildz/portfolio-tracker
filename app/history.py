@@ -275,10 +275,11 @@ def betas(bars: dict[str, dict[str, float]], benches: dict[str, dict[str, float]
             days = sorted(d for d in own.keys() & index.keys() if d >= since)
             x = [index[b] / index[a] - 1 for a, b in zip(days, days[1:])]
             y = [own[b] / own[a] - 1 for a, b in zip(days, days[1:])]
-            beta = None
+            beta, cov, var = None, None, None
             if len(x) >= BETA_MIN and variance(x) > 0:
-                beta = round(covariance(x, y) / variance(x), 4)
-            out[name][ticker] = {"beta": beta, "days": len(x)}
+                cov, var = covariance(x, y), variance(x)
+                beta = round(cov / var, 4)
+            out[name][ticker] = {"beta": beta, "days": len(x), "cov": cov, "var": var}
     return out
 
 

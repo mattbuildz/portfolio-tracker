@@ -160,6 +160,10 @@ Hover the **?** next to any card for a one-line definition.
 
 The S&P 500 and NASDAQ 100 are price indices: their dividends are missing in every view.
 
+**How it's counted**, at the right of that card and of the one below it, opens the chosen figure step by
+step: where the prices come from, what is compared with what, and each formula with your own numbers in
+it, so you can work it out again by hand.
+
 **Return for the risk.** The card under that chart asks whether the return was worth the swings. Its
 menu picks the index, SMH by default. The table puts one result three ways, for you, for the index, and
 for *the index at your risk*, the first two with your payments on your days:
@@ -496,6 +500,7 @@ and `~/Desktop`). macOS may ask once to allow access to the folder; allow it.
 | `app/static/holdings.js` | Holdings tab: map, bars and prices, and profit day by day |
 | `app/static/rebalance.js` | Rebalance tab: tracks, new-money slider, circle, the ceiling for one company |
 | `app/static/company.js` | Company tab: position, company profile, transcript reader |
+| `app/static/performance-how.js` | the *How it's counted* windows of the Performance tab |
 | `app/static/performance.js` | Performance tab: three SVG line charts drawn from `/api/history`, and beta and alpha against an index |
 | `scripts/make-desktop-shortcut.sh` | build `~/Applications/Portfolio.app` (macOS) |
 | `scripts/make-desktop-shortcut.bat` | Start Menu + Desktop launcher (Windows) |

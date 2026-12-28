@@ -350,6 +350,9 @@ row = news.parse_analysis(json.dumps(full), srcs, prof) | {"ticker": "AVGO", "so
 for x_ in [x for k in ("facts", "events", "pillars", "against") for x in row[k]]:
     x_["items"] = [ids_[n] for n in x_["refs"]]
 chapter = news.company_chapters([row], {"AVGO"})
+# a verdict from before the long parts existed is marked, a current one is not
+assert "starsza, krótka analiza" in news.company_chapters([{**row, "depth": None}]) and "starsza, krótka analiza" not in news.company_chapters([{**row, "depth": news.ANALYSIS_DEPTH}])
+assert rep["short"] == []
 for piece in ("### AVGO — teza słabsza", "- **Umowa** (potwierdzone). Spółka podpisała umowę. [1]", "  - Dla biznesu: Przychód.", "(tylko nagłówek)", "- **Dźwignia operacyjna**: słabszy. Bo tak. [1]",
               "**Co przemawia przeciw temu werdyktowi**", "- Skala wpływu.", "- marzec: Raport. Pokaże marżę."):
     assert piece in chapter, piece
@@ -378,7 +381,7 @@ except news.ReportError as exc:
 d = news.listing(None, None, None, 500)
 p = d["pipeline"]
 assert p["sort"]["todo"] == 1 and p["weigh"]["todo"] == 0 and p["weigh"]["events"] >= 8
-assert p["analyze"]["companies"] == 0 and p["analyze"]["high"] == 5 and p["analyze"]["medium"] == 1 and p["analyze"]["limit"] == 70 and p["analyze"]["filled"] is False
+assert p["analyze"]["companies"] == 0 and p["analyze"]["high"] == 5 and p["analyze"]["medium"] == 1 and p["analyze"]["limit"] == news.ANALYZE_ARTICLE_LIMIT and p["analyze"]["filled"] is False
 assert p["report"]["ready"] == 3 and p["report"]["last"]["key"] and p["report"]["days_since"] == 0 and p["report"]["remind"] is False
 assert any(i["event"] for i in d["items"]) and any(i["event"] is None for i in d["items"])
 future = news.pipeline_state(news.load_store(), news.load_decisions(), news.load_events(), news.load_analyses(), news.load_reports(), None, 0,
@@ -557,13 +560,13 @@ mine = news.select_articles(events, items, None, limit=3, only="MU")
 assert whole["all_articles"] == 3 and mine["by_ticker"] == {} and mine["articles"] == 0 and mine["all_articles"] == 3 and mine["filled"] is True
 assert news.select_articles(events, items, None, only="AMD")["articles"] == 1 and news.select_articles(events, items, None, only="AMD")["all_articles"] == 5
 st = news.pipeline_state(news.load_store(), news.load_decisions(), news.load_events(), {}, {}, None, 0, only="MU")
-assert st["analyze"]["articles"] == 1 and st["analyze"]["all_articles"] == 5 and st["analyze"]["limit"] == 70 and st["analyze"]["companies"] == 1
+assert st["analyze"]["articles"] == 1 and st["analyze"]["all_articles"] == 5 and st["analyze"]["limit"] == news.ANALYZE_ARTICLE_LIMIT and st["analyze"]["companies"] == 1
 r = news.analyze(None, runner=analyze_runner([]), fetcher=fetcher, only="MU", limit=3)
 assert r["analyzed"] == 0 and r["selection"]["all_articles"] == 3                 # MU did not get a place of its own by being picked
 r = news.analyze(None, runner=analyze_runner([]), fetcher=fetcher, only="AMD")
 assert r["analyzed"] == 1 and set(news.load_analyses()) == {"AMD"}
 el = news.events_listing(None, "MU")
-assert el["selection"]["limit"] == 70 and el["selection"]["all_articles"] == 5
+assert el["selection"]["limit"] == news.ANALYZE_ARTICLE_LIMIT and el["selection"]["all_articles"] == 5
 
 # -- the deadline counts from after the downloads ------------------------------------------------------------------
 fresh()
