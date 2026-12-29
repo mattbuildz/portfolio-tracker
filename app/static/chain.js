@@ -458,7 +458,7 @@
   /* ---------- the screen for one answer of the server ---------- */
   function mount() {
     if (!DATA.relations.length)
-      return message("<p><b>No relations yet.</b> The map is read from <code>data/chain/relations.json</code>, which is collected from public sources with a link for every confirmed claim. Ask Claude Code to build or refresh it; the Analyst only reads.</p>", problemsHtml(DATA.problems));
+      return message("<p><b>No relations yet.</b> The map is read from <code>data/chain/relations.json</code>, which is collected from public sources with a link for every confirmed claim. Claude Code can write it for you: the command is in the README, under Setup, step 6. The Analyst only reads.</p>", problemsHtml(DATA.problems));
     MO.restart();
     const K = chainMap(DATA), { nm } = K, signal = MO.signal;
     K.conf = S.conf;

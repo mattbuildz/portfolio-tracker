@@ -1,0 +1,37 @@
+{
+  "ticker": "CRDO",
+  "name": "Credo Technology",
+  "disclaimer": "An example, made up for the demo: the thesis, the status and the dates are not real. Not investment advice.",
+  "status": {
+    "value": "confirmed",
+    "label": "Thesis confirmed",
+    "next_review": "2027-01-15"
+  },
+  "earnings": {
+    "next": "2027-01-13",
+    "confirmed": false,
+    "time": "after the close",
+    "source": "made up for the demo"
+  },
+  "headline": "Short copper cables with a chip inside, which connect the machines in an AI rack.",
+  "thesis": {
+    "summary": "Active cables use less power than optical ones over a few metres and fail less often. The risk is that a handful of customers bring in most of the revenue.",
+    "pillars": [
+      {
+        "title": "A cheaper link",
+        "text": "Over short distances a cable with a chip in it does the job of an optical one."
+      },
+      {
+        "title": "More links per rack",
+        "text": "Each new generation of racks connects more machines to each other."
+      }
+    ]
+  },
+  "invalidation": [
+    {
+      "condition": "The largest customer cuts its orders",
+      "where": "Quarterly report, customer concentration",
+      "effect": "broken"
+    }
+  ]
+}

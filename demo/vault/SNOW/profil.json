@@ -1,0 +1,37 @@
+{
+  "ticker": "SNOW",
+  "name": "Snowflake",
+  "disclaimer": "An example, made up for the demo: the thesis, the status and the dates are not real. Not investment advice.",
+  "status": {
+    "value": "weakened",
+    "label": "Thesis weakened",
+    "next_review": "2027-01-08"
+  },
+  "earnings": {
+    "next": "2027-01-06",
+    "confirmed": false,
+    "time": "after the close",
+    "source": "made up for the demo"
+  },
+  "headline": "Companies keep their data in one place, and AI makes that place more useful.",
+  "thesis": {
+    "summary": "Customers pay for what they use, so growth shows up when they move more work onto the platform. Competition for the same work is getting stronger.",
+    "pillars": [
+      {
+        "title": "Runs on every large cloud",
+        "text": "A customer can stay with Snowflake whichever cloud it uses."
+      },
+      {
+        "title": "Growth from existing customers",
+        "text": "Old customers tend to spend more each year without a new contract."
+      }
+    ]
+  },
+  "invalidation": [
+    {
+      "condition": "Existing customers stop raising their spending",
+      "where": "Quarterly report, net revenue retention",
+      "effect": "broken"
+    }
+  ]
+}

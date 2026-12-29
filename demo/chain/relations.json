@@ -1,0 +1,442 @@
+{
+  "updated": "2026-12-29",
+  "entities": {
+    "TSM": {
+      "name": "TSMC",
+      "layer": "foundry"
+    },
+    "MU": {
+      "name": "Micron Technology",
+      "short": "Micron",
+      "layer": "memory"
+    },
+    "SAMSUNG": {
+      "name": "Samsung Electronics",
+      "short": "Samsung",
+      "layer": "memory"
+    },
+    "SKHYNIX": {
+      "name": "SK hynix",
+      "layer": "memory"
+    },
+    "NVDA": {
+      "name": "NVIDIA",
+      "layer": "chips"
+    },
+    "AMD": {
+      "name": "AMD",
+      "layer": "chips"
+    },
+    "AVGO": {
+      "name": "Broadcom",
+      "layer": "chips"
+    },
+    "MRVL": {
+      "name": "Marvell Technology",
+      "short": "Marvell",
+      "layer": "chips"
+    },
+    "INTC": {
+      "name": "Intel",
+      "layer": "chips"
+    },
+    "CRDO": {
+      "name": "Credo Technology",
+      "short": "Credo",
+      "layer": "network"
+    },
+    "ANET": {
+      "name": "Arista Networks",
+      "short": "Arista",
+      "layer": "network"
+    },
+    "CLS": {
+      "name": "Celestica",
+      "layer": "systems"
+    },
+    "ORCL": {
+      "name": "Oracle",
+      "layer": "cloud"
+    },
+    "AMZN": {
+      "name": "Amazon (AWS)",
+      "short": "Amazon",
+      "layer": "cloud"
+    },
+    "MSFT": {
+      "name": "Microsoft",
+      "layer": "cloud"
+    },
+    "GOOGL": {
+      "name": "Alphabet (Google)",
+      "short": "Alphabet",
+      "layer": "cloud"
+    },
+    "SNOW": {
+      "name": "Snowflake",
+      "layer": "apps"
+    },
+    "OPENAI": {
+      "name": "OpenAI (private)",
+      "short": "OpenAI",
+      "layer": "apps"
+    }
+  },
+  "relations": [
+    {
+      "from": "TSM",
+      "to": "AVGO",
+      "kind": "supplies",
+      "what": "Makes Broadcom's chips",
+      "short": "Chip fabrication",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Broadcom Form 10-K, fiscal year 2025",
+          "publisher": "Broadcom, SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/1730168/000173016825000121/avgo-20251102.htm",
+          "date": "2025-12-18"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-20"
+    },
+    {
+      "from": "TSM",
+      "to": "AMD",
+      "kind": "supplies",
+      "what": "Makes AMD's wafers",
+      "short": "Chip fabrication",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "AMD Form 10-K, fiscal year 2025",
+          "publisher": "AMD, SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/0000002488/000000248826000018/amd-20251227.htm",
+          "date": "2026-02-04"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-20"
+    },
+    {
+      "from": "TSM",
+      "to": "CRDO",
+      "kind": "supplies",
+      "what": "Makes Credo's chips",
+      "short": "Chip fabrication",
+      "status": "guess",
+      "sources": [],
+      "note": "Credo designs chips and has others make them. I did not find a source that names TSMC.",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "MU",
+      "to": "AMD",
+      "kind": "supplies",
+      "what": "High-bandwidth memory for AMD's Instinct MI350 accelerators",
+      "short": "HBM memory",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Micron HBM designed into AMD's AI platform",
+          "publisher": "Micron investor relations",
+          "url": "https://investors.micron.com/news-releases/news-release-details/micron-hbm-designed-leading-amd-ai-platform",
+          "date": "2025-06-12"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "MU",
+      "to": "NVDA",
+      "kind": "supplies",
+      "what": "HBM4 memory designed for NVIDIA's Vera Rubin",
+      "short": "HBM memory",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Micron in high-volume production of HBM4",
+          "publisher": "Micron investor relations",
+          "url": "https://investors.micron.com/news-releases/news-release-details/micron-high-volume-production-hbm4-designed-nvidia-vera-rubin",
+          "date": "2026-03-16"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "MU",
+      "to": "SAMSUNG",
+      "kind": "competes",
+      "what": "Rivals in memory",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Micron Form 10-K, fiscal year 2025",
+          "publisher": "Micron, SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000028/mu-20250828.htm",
+          "date": "2025"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-20"
+    },
+    {
+      "from": "MU",
+      "to": "SKHYNIX",
+      "kind": "competes",
+      "what": "Rivals in memory",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Micron Form 10-K, fiscal year 2025",
+          "publisher": "Micron, SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000028/mu-20250828.htm",
+          "date": "2025"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-20"
+    },
+    {
+      "from": "NVDA",
+      "to": "AMD",
+      "kind": "competes",
+      "what": "Rivals in AI accelerators for data centres",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "AMD Form 10-K, fiscal year 2025",
+          "publisher": "AMD, SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/0000002488/000000248826000018/amd-20251227.htm",
+          "date": "2026-02-04"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-20"
+    },
+    {
+      "from": "AMD",
+      "to": "INTC",
+      "kind": "competes",
+      "what": "Rivals in server processors",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "AMD Form 10-K, fiscal year 2025",
+          "publisher": "AMD, SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/0000002488/000000248826000018/amd-20251227.htm",
+          "date": "2026-02-04"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-20"
+    },
+    {
+      "from": "AVGO",
+      "to": "MRVL",
+      "kind": "competes",
+      "what": "Rivals in custom AI chips and networking",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Marvell Form 10-K, fiscal year 2026",
+          "publisher": "Marvell investor relations",
+          "url": "https://investor.marvell.com/sec-filings/all-sec-filings/content/0001835632-26-000011/mrvl-20260131.htm",
+          "date": "2026"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "MRVL",
+      "to": "CRDO",
+      "kind": "competes",
+      "what": "Rivals in chips that connect machines",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Marvell Form 10-K, fiscal year 2026",
+          "publisher": "Marvell investor relations",
+          "url": "https://investor.marvell.com/sec-filings/all-sec-filings/content/0001835632-26-000011/mrvl-20260131.htm",
+          "date": "2026"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "CRDO",
+      "to": "AVGO",
+      "kind": "competes",
+      "what": "Rivals in chips that connect machines",
+      "status": "guess",
+      "sources": [],
+      "note": "Both sell this kind of chip to large data centres. I did not find a source that names them as rivals.",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "AVGO",
+      "to": "ANET",
+      "kind": "supplies",
+      "what": "The chips inside Arista's network switches",
+      "short": "Switching chips",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Arista Networks Form 10-K, fiscal year 2025",
+          "publisher": "Arista Networks, SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/1596532/000159653226000013/anet-20251231.htm",
+          "date": "2026-02-17"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-20"
+    },
+    {
+      "from": "AVGO",
+      "to": "OPENAI",
+      "kind": "supplies",
+      "what": "Custom AI accelerators designed by OpenAI, and the network between them",
+      "short": "Custom chips",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "OpenAI and Broadcom announce strategic collaboration",
+          "publisher": "OpenAI",
+          "url": "https://openai.com/index/openai-and-broadcom-announce-strategic-collaboration/",
+          "date": "2025-10-13",
+          "quote": "a collaboration for 10 gigawatts of custom AI accelerators"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "AMD",
+      "to": "OPENAI",
+      "kind": "supplies",
+      "what": "Instinct graphics chips, 6 gigawatts over several generations",
+      "short": "Instinct GPUs",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "AMD and OpenAI announce strategic partnership",
+          "publisher": "AMD investor relations",
+          "url": "https://ir.amd.com/news-events/press-releases/detail/1260/amd-and-openai-announce-strategic-partnership-to-deploy-6-gigawatts-of-amd-gpus",
+          "date": "2025-10-06"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "AMD",
+      "to": "ORCL",
+      "kind": "supplies",
+      "what": "50,000 Instinct MI450 chips for Oracle's cloud, from the third quarter of 2026",
+      "short": "Instinct GPUs",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Oracle and AMD expand partnership",
+          "publisher": "Oracle",
+          "url": "https://www.oracle.com/uk/news/announcement/ai-world-oracle-and-amd-expand-partnership-to-help-customers-achieve-next-generation-ai-scale-2025-10-14/",
+          "date": "2025-10-14"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "CLS",
+      "to": "AMD",
+      "kind": "supplies",
+      "what": "Network switches for AMD's Helios rack",
+      "short": "Network switches",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "AMD and Celestica announce collaboration",
+          "publisher": "AMD newsroom",
+          "url": "https://newsroom.amd.com/news/amd-and-celestica-announce-collaboration-to-a/",
+          "date": "2026-03-16"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "CRDO",
+      "to": "AMZN",
+      "kind": "supplies",
+      "what": "Active electrical cables. Amazon holds a warrant that vests as it buys them",
+      "short": "Active cables",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Credo warrant to an Amazon company (Exhibit 10.17)",
+          "publisher": "Credo, SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/1807794/000162828022000095/exhibit1017-sx1.htm",
+          "date": "2021-12-28"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-20"
+    },
+    {
+      "from": "AMZN",
+      "to": "SNOW",
+      "kind": "supplies",
+      "what": "One of the three clouds Snowflake runs on",
+      "short": "Cloud hosting",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Supported cloud platforms",
+          "publisher": "Snowflake documentation",
+          "url": "https://docs.snowflake.com/en/user-guide/intro-cloud-platforms"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "MSFT",
+      "to": "SNOW",
+      "kind": "supplies",
+      "what": "One of the three clouds Snowflake runs on",
+      "short": "Cloud hosting",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Supported cloud platforms",
+          "publisher": "Snowflake documentation",
+          "url": "https://docs.snowflake.com/en/user-guide/intro-cloud-platforms"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    },
+    {
+      "from": "GOOGL",
+      "to": "SNOW",
+      "kind": "supplies",
+      "what": "One of the three clouds Snowflake runs on",
+      "short": "Cloud hosting",
+      "status": "confirmed",
+      "sources": [
+        {
+          "title": "Supported cloud platforms",
+          "publisher": "Snowflake documentation",
+          "url": "https://docs.snowflake.com/en/user-guide/intro-cloud-platforms"
+        }
+      ],
+      "note": "",
+      "checked": "2026-12-29"
+    }
+  ]
+}

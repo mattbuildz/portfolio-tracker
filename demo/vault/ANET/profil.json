@@ -1,0 +1,33 @@
+{
+  "ticker": "ANET",
+  "name": "Arista Networks",
+  "disclaimer": "An example, made up for the demo: the thesis, the status and the dates are not real. Not investment advice.",
+  "status": {
+    "value": "weakened",
+    "label": "Waiting for the report",
+    "next_review": "2026-12-28"
+  },
+  "earnings": {
+    "next": "2026-12-22",
+    "confirmed": true,
+    "time": "after the close",
+    "source": "made up for the demo"
+  },
+  "headline": "Network switches for the largest data centres.",
+  "thesis": {
+    "summary": "AI clusters need faster networks, and Arista sells to the companies that build the biggest ones. It depends on Broadcom for the chips inside.",
+    "pillars": [
+      {
+        "title": "Open standards",
+        "text": "Buyers who don't want everything from one supplier choose Ethernet."
+      }
+    ]
+  },
+  "invalidation": [
+    {
+      "condition": "A large customer builds its own switches",
+      "where": "Quarterly report, customer concentration",
+      "effect": "weakened"
+    }
+  ]
+}

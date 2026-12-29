@@ -45,7 +45,7 @@ import threading
 import time
 import traceback
 import webbrowser
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -72,6 +72,7 @@ PORT = 8777
 DEMO_PORT = 8778
 DEMO = False                # set in main() from store.is_demo(); used for the banner line
 DEMO_SEED = Path(__file__).resolve().parent.parent / "demo"
+DEMO_WEEK = date(2026, 12, 28)   # the Monday of the week the dates in demo/ were written for
 DEMO_WORK: Path | None = None   # the temp copy enter_demo made — the only thing it may delete
 STATIC = Path(__file__).parent / "static"
 IMPORT_XTB = Path(__file__).resolve().parent.parent / "scripts" / "import-xtb.py"
@@ -917,10 +918,27 @@ def enter_demo() -> None:
     DEMO_WORK = work
     atexit.register(cleanup_demo)
     shutil.copytree(DEMO_SEED, work, dirs_exist_ok=True)
+    move_demo_dates(work, date.today())
     os.environ["PORTFOLIO_DATA_DIR"] = str(work)
     os.environ["PORTFOLIO_NO_SNAPSHOT"] = "1"
     os.environ["PORTFOLIO_NO_APP_INSTALL"] = "1"
     DEMO, PORT = True, DEMO_PORT
+
+
+def move_demo_dates(folder: Path, today: date) -> None:
+    """Move the made-up report dates by whole weeks, so the demo's calendar has
+    the same reports ahead whenever it is opened. `folder` is the copy."""
+    shift = timedelta(weeks=(today - DEMO_WEEK).days // 7)
+    later = lambda iso: (date.fromisoformat(iso) + shift).isoformat()
+    for path in [*folder.glob("vault/*/profil.json"), *folder.glob("companies/*.json")]:
+        profile = json.loads(path.read_text("utf-8"))
+        if "earnings" in profile:
+            profile["earnings"]["next"] = later(profile["earnings"]["next"])
+        if path.parent.name != "companies":      # there the review date goes with real filings
+            profile["status"]["next_review"] = later(profile["status"]["next_review"])
+        path.write_text(json.dumps(profile, ensure_ascii=False, indent=2), "utf-8")
+    for event in list(folder.glob("vault/*/????-??-??-*")):
+        event.rename(event.with_name(later(event.name[:10]) + event.name[10:]))
 
 
 def cleanup_demo() -> None:

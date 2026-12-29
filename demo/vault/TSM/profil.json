@@ -1,0 +1,33 @@
+{
+  "ticker": "TSM",
+  "name": "TSMC",
+  "disclaimer": "An example, made up for the demo: the thesis, the status and the dates are not real. Not investment advice.",
+  "status": {
+    "value": "confirmed",
+    "label": "Worth watching",
+    "next_review": "2027-01-11"
+  },
+  "earnings": {
+    "next": "2027-01-07",
+    "confirmed": true,
+    "time": "before the open",
+    "source": "made up for the demo"
+  },
+  "headline": "Makes the chips for almost every company on the map.",
+  "thesis": {
+    "summary": "Whoever wins the race in AI chips, TSMC most likely makes the winner's chips. The risk is where its factories are.",
+    "pillars": [
+      {
+        "title": "Everyone's factory",
+        "text": "NVIDIA, AMD and Broadcom design chips and have others make them."
+      }
+    ]
+  },
+  "invalidation": [
+    {
+      "condition": "A large customer moves its newest chips to another factory",
+      "where": "Company news",
+      "effect": "weakened"
+    }
+  ]
+}

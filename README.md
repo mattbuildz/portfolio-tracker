@@ -134,7 +134,7 @@ Hundreds of headlines a week, most of them noise. Events works through them in s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/news-dark.png">
-  <img src="docs/diagrams/news-light.png" alt="Real counts from the demo's five companies for the week to 28 December 2026: 919 headlines, 359 that carry a fact, 127 events, 67 that go on to be read, and a report with a verdict per company" width="100%">
+  <img src="docs/diagrams/news-light.png" alt="Real counts from the five companies the demo holds for the week to 28 December 2026: 919 headlines, 359 that carry a fact, 127 events, 67 that go on to be read, and a report with a verdict per company" width="100%">
 </picture>
 
 1. **Refresh news** gets headlines from Finnhub and filings from the SEC. No model is used, except for a company neither of them covers, which Claude looks up on the web.
@@ -154,7 +154,7 @@ Hundreds of headlines a week, most of them noise. Events works through them in s
 
 Suppliers on the left, customers on the right. Pick an event, such as *disappoints* or *cannot deliver*, and the map shows who feels it within two steps. It gives a direction, never a size.
 
-Each relation is either confirmed, with a source and a quote, or marked as a guess. The map is read from `data/chain/relations.json`, which is **not in this repository**, so the screen is empty until you write one. The top of [`app/chain.py`](app/chain.py) describes the format.
+Each relation is either confirmed, with a source and a quote, or marked as a guess. The demo has a small map of 18 companies to try it on. **Your own map starts empty and doesn't fill itself in:** the app reads it from `data/chain/relations.json`, and [Claude Code can write that file for you](#6-fill-chain-calendar-and-watchlist).
 
 ### Watchlist
 
@@ -174,12 +174,12 @@ Companies you have studied but don't own. Nothing is typed here. A company appea
 
 The next earnings report of every company you follow, held or watched, by day, week or month. It also shows which weeks are busy, which dates are only estimates, and which have passed so the profile needs refreshing.
 
-**Watchlist and Calendar stay hidden until you have a research folder.** The demo doesn't have one, so its menu is two tabs shorter than in the film and the pictures here, which use a made-up folder. To turn the two screens on, make a folder with one subfolder per ticker:
+The demo has made-up dates for eight companies. **In your own portfolio, Watchlist and Calendar stay hidden until you have a research folder,** and the dates in it don't update themselves. [Claude Code can write the folder for you](#6-fill-chain-calendar-and-watchlist), or you can do it by hand, with one subfolder per ticker:
 
 ```text
 research/
   AVGO/
-    index.html     your analysis; its <h1> is the company's name
+    index.html     your analysis; its <h1> is the company's name. Without this file the company isn't shown
     profil.json    optional: the thesis status and the dates
 ```
 
@@ -193,7 +193,7 @@ The date on the calendar comes from `profil.json`:
 }
 ```
 
-Then start the app with `PORTFOLIO_VAULT_DIR=/path/to/research`, or put that path in `data/vault-path.txt`, which also works from the launcher. The app reads the folder and never writes to it.
+Then put the folder's full path in `data/vault-path.txt` and reload the page, or start the app with `PORTFOLIO_VAULT_DIR=/path/to/research`. The app reads the folder and never writes to it.
 
 ### Analyst
 
@@ -332,7 +332,7 @@ Investment Portfolio — DEMO, made-up data — http://127.0.0.1:8778/
 - **Next time,** use the icon. The first start of your own portfolio adds one: `Portfolio.bat` in the Start Menu and on the Desktop on Windows, `Portfolio.app` in the Applications folder of your home folder on macOS, `Portfolio` in the app menu on Linux. The demo doesn't add it. If macOS asks whether the app may read its folder, say yes, or the icon does nothing.
 - **To update,** run `git pull` in the folder and start the app again. With a ZIP, download it again and copy your `data` folder into the new one.
 
-The demo comes with trades and a Broadcom profile. The news, verdicts and supply chain in the film come from my own setup and aren't included.
+The demo comes with trades, a full Broadcom profile, a small supply chain, and a watchlist and calendar with made-up theses and dates. The news and verdicts in the film, and its larger supply chain, come from my own setup and aren't included.
 
 ### 4. Add extras if you want them
 
@@ -406,6 +406,38 @@ python3 scripts/import-xtb.py statement.xlsx
 python3 scripts/import-xtb.py statement.xlsx --into "Main Portfolio"
 ```
 
+### 6. Fill Chain, Calendar and Watchlist
+
+These three screens don't fill themselves in. They read files, and Claude Code can write the files for you. You need [Claude Code](#4-add-extras-if-you-want-them) and at least one company in your portfolio.
+
+Open a terminal in the app's folder and paste one of these. They work the same in PowerShell. Claude asks before it searches the web or writes a file, and the work counts towards your subscription's limit.
+
+**Chain:** who sells to whom around your companies.
+
+```bash
+claude "Build data/chain/relations.json, the supply chain map of this app. The file format is at the top of app/chain.py and demo/chain/relations.json is an example. Take the tickers from data/portfolios.json and nothing else from it: never put share counts, prices paid or amounts in a web search. For each company find its main suppliers, customers and rivals on the web. Mark a relation confirmed only if you opened a source that says it, and give its link and a short quote. Mark the rest as guess and say why in note. Keep what is already in the file. At the end run it through validate() in app/chain.py and fix every problem it reports."
+```
+
+**Calendar and Watchlist:** a short analysis and the next earnings date for each company.
+
+```bash
+claude "Set up the research folder for this app. Copy the shape from demo/vault. In a folder called research, make one subfolder for each ticker in data/portfolios.json, with an index.html and a profil.json. Take only the tickers from that file: never put share counts, prices paid or amounts in a web search. In index.html write a short analysis of the company with links to your sources. In profil.json fill in name, status, headline, thesis, invalidation and earnings. Take the next earnings date from the company's investor relations page. Set confirmed to true only if the company announced the date itself, otherwise use your best estimate and false. Put the link in source. Then write the full path of the research folder into data/vault-path.txt."
+```
+
+Reload the page in the browser and the two tabs appear in the menu. The Watchlist shows only companies you don't own, so add the ones you want to follow:
+
+```bash
+claude "Add NVDA and TSM to the research folder named in data/vault-path.txt, in the same shape as the companies already there."
+```
+
+**New dates.** Run this after each earnings season:
+
+```bash
+claude "Go through every profil.json in the research folder named in data/vault-path.txt. Where the earnings date has passed or is not confirmed, look up the next one on the company's investor relations page and update the earnings block. Leave everything else as it is."
+```
+
+Read what Claude wrote before you rely on it, above all the dates and the theses. To see what the files look like, open [`demo/chain/relations.json`](demo/chain/relations.json) and [`demo/vault/MU/profil.json`](demo/vault/MU/profil.json).
+
 ### If something doesn't work
 
 | You see | Do this |
@@ -417,6 +449,7 @@ python3 scripts/import-xtb.py statement.xlsx --into "Main Portfolio"
 | No prices, and `cnbc failed (URLError)` in the terminal on a Mac | With Python from python.org, open its folder in Applications and double-click **Install Certificates.command** |
 | `externally-managed-environment` from `pip` | Your system protects its Python. Skip `curl_cffi`, because CNBC prices are enough |
 | "Claude Code is not installed", but it is | Set `CLAUDE_BIN` to the full path of the program. `where.exe claude` (Windows) or `which claude` shows it |
+| Chain is empty, or Calendar and Watchlist aren't in the menu | They need files first: see [step 6](#6-fill-chain-calendar-and-watchlist) |
 | The icon stopped working after you moved the folder or replaced Python | Start your own portfolio once from the terminal. On a Mac, if that isn't enough, run `bash scripts/make-desktop-shortcut.sh` |
 
 I develop the app on a Mac. After every push, GitHub runs the tests and starts the app on Windows and Linux too: [see the results](https://github.com/mattbuildz/portfolio-tracker/actions).

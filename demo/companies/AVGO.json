@@ -13,6 +13,7 @@
     "next_checkpoint": "10-K for FY2026, expected December 2026 — the first full year with the large AI contracts."
   },
 
+  "earnings": {"next": "2027-02-04", "confirmed": false, "time": "after the close", "source": "made up for the demo"},
   "headline": "Broadcom sells two things an AI cluster cannot be built without — a processor designed for one customer, and the network that ties those processors together — at a 69% gross margin, while its customers keep raising spend.",
 
   "kpis": [

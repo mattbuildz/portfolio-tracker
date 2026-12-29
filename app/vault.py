@@ -18,7 +18,7 @@ portfolios.json).
 Where the folder is: PORTFOLIO_VAULT_DIR, or the first line of `vault-path.txt`
 in the local folder (store.local_dir). Neither set means no research folder and
 no watchlist. A demo portfolio never reads it: the point of the demo is to show
-nothing real.
+nothing real. It has a made-up one, `vault` in its own data folder.
 """
 
 from __future__ import annotations
@@ -55,7 +55,8 @@ SERVED = {
 def root() -> Path | None:
     """The research folder, or None when there is none to read."""
     if store.is_demo():
-        return None
+        folder = store.data_dir() / "vault"
+        return folder if folder.is_dir() else None
     configured = os.environ.get("PORTFOLIO_VAULT_DIR", "").strip()
     if not configured:
         try:
@@ -131,7 +132,7 @@ def companies() -> list[dict]:
             continue
         events = sorted(m.group(1) for d in folder.iterdir()
                         if d.is_dir() and (m := EVENT_DIR.fullmatch(d.name)))
-        prof = profile(folder.name)
+        prof = profile(folder.name) or store.company_profile(folder.name)      # the same order the company page uses
         status = (prof or {}).get("status") or {}
         out.append({
             "ticker": folder.name,

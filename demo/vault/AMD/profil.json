@@ -1,0 +1,42 @@
+{
+  "ticker": "AMD",
+  "name": "Advanced Micro Devices",
+  "disclaimer": "An example, made up for the demo: the thesis, the status and the dates are not real. Not investment advice.",
+  "status": {
+    "value": "confirmed",
+    "label": "Thesis confirmed",
+    "next_review": "2027-01-14"
+  },
+  "earnings": {
+    "next": "2027-01-12",
+    "confirmed": false,
+    "time": "after the close",
+    "source": "made up for the demo"
+  },
+  "headline": "The only other company that sells AI graphics chips to the largest buyers in volume.",
+  "thesis": {
+    "summary": "Large buyers want a second supplier next to NVIDIA. If AMD delivers whole racks on time, part of that spending comes to it.",
+    "pillars": [
+      {
+        "title": "A second source",
+        "text": "OpenAI and Oracle have both announced large deployments of AMD's accelerators."
+      },
+      {
+        "title": "Servers pay the bills",
+        "text": "Server processors bring in steady money while the accelerator business grows."
+      }
+    ]
+  },
+  "invalidation": [
+    {
+      "condition": "A large announced deployment is delayed by more than two quarters",
+      "where": "Company news",
+      "effect": "weakened"
+    },
+    {
+      "condition": "Server processor share falls back to Intel",
+      "where": "Quarterly report",
+      "effect": "weakened"
+    }
+  ]
+}

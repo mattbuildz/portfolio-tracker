@@ -291,7 +291,8 @@ python3 app/server.py --demo
 
 A made-up portfolio from `demo/`, at `http://127.0.0.1:8778/` — its own port, so it can run
 next to the real one. It works on a temporary copy that is deleted when the app stops (also
-on idle shutdown), and writes no status export. Your key and fetched transcripts stay in the
+on idle shutdown), and writes no status export. It has its own small Chain map and a made-up
+watchlist and calendar, whose dates move along so there are always reports ahead. Your key and fetched transcripts stay in the
 normal data folder, so they are still there after the demo is gone.
 
 ## Daily workflow

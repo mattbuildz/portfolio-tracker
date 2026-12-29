@@ -1,0 +1,42 @@
+{
+  "ticker": "MU",
+  "name": "Micron Technology",
+  "disclaimer": "An example, made up for the demo: the thesis, the status and the dates are not real. Not investment advice.",
+  "status": {
+    "value": "confirmed",
+    "label": "Thesis confirmed",
+    "next_review": "2027-01-04"
+  },
+  "earnings": {
+    "next": "2026-12-31",
+    "confirmed": true,
+    "time": "after the close",
+    "source": "made up for the demo"
+  },
+  "headline": "AI accelerators need a new kind of memory, and only three companies make it at scale.",
+  "thesis": {
+    "summary": "High-bandwidth memory is sold under longer agreements than ordinary memory, which should make the next downturn milder than the last ones.",
+    "pillars": [
+      {
+        "title": "Few suppliers",
+        "text": "Samsung, SK hynix and Micron make almost all of the memory that AI accelerators use."
+      },
+      {
+        "title": "Sold ahead",
+        "text": "Accelerator makers agree volumes well before delivery, so demand is visible earlier than it used to be."
+      }
+    ]
+  },
+  "invalidation": [
+    {
+      "condition": "Memory prices fall two quarters in a row",
+      "where": "Quarterly report",
+      "effect": "weakened"
+    },
+    {
+      "condition": "A large accelerator maker drops Micron's newest memory",
+      "where": "Company news",
+      "effect": "broken"
+    }
+  ]
+}

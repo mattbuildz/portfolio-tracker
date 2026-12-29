@@ -1,6 +1,7 @@
 """The AI supply chain: who sells to whom, between the companies in the app.
 
-One file holds it, data/chain/relations.json (machine-local, git-ignored). It is
+One file holds it, data/chain/relations.json (machine-local, git-ignored; the
+demo's own, demo/chain/relations.json, is a short example). It is
 read-only for the app and for the Analyst: relations are collected from public
 sources by an agent or by hand and written to the file; nothing here fetches.
 
@@ -60,7 +61,9 @@ MAX_SOURCES = 5
 
 
 def path() -> Path:
-    return store.local_dir() / "chain" / "relations.json"
+    """A demo has a map of its own, and never shows yours."""
+    base = store.data_dir() if store.is_demo() else store.local_dir()
+    return base / "chain" / "relations.json"
 
 
 def _s(value, limit: int) -> str:

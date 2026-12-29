@@ -330,6 +330,7 @@ link and a short quote; **Guess** is an inference and says why. "Confirmed only"
 hides the guesses.
 
 It is read from one file, `data/chain/relations.json` (machine-local, not in git).
+The demo reads its own short example, `demo/chain/relations.json`, never yours.
 The app never fetches or edits it: the relations are collected from public
 sources (filings, investor materials, the press) and written to the file by Claude
 Code or by hand. The layout of the file is described at the top of `app/chain.py`,
@@ -372,7 +373,9 @@ reaches anything else, and only page file types are served.
 
 Where the folder is: `PORTFOLIO_VAULT_DIR`, or the first line of
 `vault-path.txt` in the data folder. Neither set — no tab, and the app looks
-as it did. A demo portfolio never reads it.
+as it did. A demo portfolio never reads it: it has a made-up folder of its own,
+`demo/vault/`, and its report dates move with the calendar (`move_demo_dates` in
+`app/server.py`).
 
 ### Transcripts
 
